@@ -644,4 +644,9 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE game_table ADD COLUMN color TEXT;
   DELETE FROM table_prop WHERE kind = 'bottle';
   `,
+  /* 28 — challenge claims (Challenges app): a player says "I did it" (optional note); the GM approves, says "not yet", or fails it. */ `
+  ALTER TABLE challenge ADD COLUMN claimed_at INTEGER;
+  ALTER TABLE challenge ADD COLUMN claim_note TEXT;
+  ALTER TABLE challenge ADD COLUMN not_yet_at INTEGER;
+  `,
 ];

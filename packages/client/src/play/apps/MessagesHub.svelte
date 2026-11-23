@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** The Messages app: player chats and the inbox (tips, gifts, memos, Compliance notes) behind two tabs. */
+  /** The Messages app: player chats and the inbox (tips, gifts, Compliance notes) behind two tabs. */
   import { untrack } from 'svelte';
   import { t } from '@shared/copy';
   import type { PlayerState } from '@shared/types';

@@ -6,6 +6,9 @@
  *  4. After a random delay the TV shows "accepted"/"rejected" (still anonymous).
  *  Reject: no penalty; GM may reassign. Success: only the agent knows (reward + hidden stock rise +
  *  Shadow Logistics moves). Fail: TV and feed expose the agent by name (+ hidden dip).
+ *  5. Claims (Challenges app): the agent taps "I did it" (optional one-line note). The challenge stays
+ *     'accepted' with claimed_at set; the GM approves (success), says "not yet" (claim cleared, can claim
+ *     again) or fails it. The GM can still resolve without a claim.
  */
 import { espionageImpulses, toH } from '@gn/engine';
 import { grantHint } from './hints';
@@ -47,6 +50,9 @@ interface ChallengeRow {
   peek_target: number | null;
   read_at: number | null;
   wiretap_message_id: number | null;
+  claimed_at: number | null;
+  claim_note: string | null;
+  not_yet_at: number | null;
 }
 
 function liveNight(ctx: Ctx): NightRow {
@@ -159,6 +165,34 @@ export function respondChallenge(ctx: Ctx, player: PlayerRow, id: number, accept
   return { status: accept ? 'accepted' : 'rejected' };
 }
 
+/** Player: "I did it" on an accepted challenge, with an optional one-line note for the GM. A second tap is a no-op. */
+export function claimChallenge(ctx: Ctx, player: PlayerRow, id: number, note: unknown) {
+  const n = liveNight(ctx);
+  const c = getChallenge(ctx, id);
+  if (c.player_id !== player.id || c.night_id !== n.id) throw notFound('challenge_not_found');
+  if (c.status !== 'accepted') throw conflict('not_accepted', 'Only a challenge you accepted can be claimed.');
+  if (c.claimed_at != null) return { claimed: true };
+  const text = typeof note === 'string' ? note.replace(/\s+/g, ' ').trim().slice(0, 140) : '';
+  ctx.db.prepare('UPDATE challenge SET claimed_at = ?, claim_note = ?, not_yet_at = NULL WHERE id = ?').run(ctx.now(), text || null, id);
+  pushFeed(ctx, n.id, 'espionage', 'feed.espionage_claim_gm', { playerId: c.player_id }, true);
+  ctx.bus.gm('espionage:update', { id, status: 'claimed' });
+  ctx.bus.refresh(n.id);
+  return { claimed: true };
+}
+
+/** GM: turn a claim down as "not yet": the challenge stays active and the agent can claim again. */
+export function notYetChallenge(ctx: Ctx, actor: GmAuth, id: number) {
+  const n = liveNight(ctx);
+  const c = getChallenge(ctx, id);
+  if (c.night_id !== n.id) throw notFound('challenge_not_found');
+  if (c.status !== 'accepted' || c.claimed_at == null) throw conflict('not_claimed', 'Only a claimed challenge can be sent back.');
+  ctx.db.prepare('UPDATE challenge SET claimed_at = NULL, claim_note = NULL, not_yet_at = ? WHERE id = ?').run(ctx.now(), id);
+  audit(ctx, { nightId: n.id, gmId: actor.gmId, action: 'espionage.not_yet', entity: 'challenge', entityId: id, after: { playerId: c.player_id } });
+  ctx.bus.player(c.player_id, 'espionage:notyet', { id });
+  ctx.bus.refresh(n.id);
+  return { status: 'accepted' };
+}
+
 /** Tick-loop step: reveal accept/reject decisions on the TV when their delay has passed. */
 export function espionageStep(ctx: Ctx, n: NightRow) {
   const due = ctx.db
@@ -238,6 +272,10 @@ export function playerChallenges(ctx: Ctx, playerId: number, nightId: number) {
       text: c.text,
       reward,
       createdAt: c.created_at,
+      resolvedAt: c.resolved_at,
+      claimedAt: c.claimed_at,
+      claimNote: c.claim_note,
+      notYetAt: c.not_yet_at,
       peek: reward.type === 'peek' && c.status === 'succeeded' ? { used: c.peek_target != null, targetId: c.peek_target, trades: c.peek_target != null ? peekTrades(ctx, c.peek_target) : [] } : null,
       wiretap: reward.type === 'wiretap' && c.status === 'succeeded' ? { mode: reward.mode ?? 'any', result: wiretapResult(ctx, c.wiretap_message_id) } : null,
     };
@@ -253,5 +291,8 @@ export function gmChallenges(ctx: Ctx, nightId: number) {
     reward: j.parse<Reward>(c.reward, { type: 'custom' }),
     createdAt: c.created_at,
     reassignedFrom: c.reassigned_from,
+    claimedAt: c.claimed_at,
+    claimNote: c.claim_note,
+    notYetAt: c.not_yet_at,
   }));
 }

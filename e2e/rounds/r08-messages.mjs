@@ -46,7 +46,7 @@ try {
   const m1 = (await api(gm.req, s.base, 'POST', '/api/challenges', { playerId: c.id, text: 'Say "synergy"', reward: { type: 'peek' } })).body;
   const mid = m1.id ?? m1.challenge?.id;
   await sleep(1200);
-  await openApp(c.page, 'Messages');
+  await openApp(c.page, 'Challenges');
   await c.page.locator('button.mono').first().click();
   await sleep(1200);
   const rej = c.page.getByRole('button', { name: 'Reject', exact: true }).first();

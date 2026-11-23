@@ -426,6 +426,8 @@ async function watcher(p) {
       }
       const badge = page.locator('button.app', { hasText: 'Messages' }).locator('.nb');
       if (await badge.isVisible().catch(() => false)) await readMessages(p);
+      const chBadge = page.locator('button.app', { hasText: 'Challenges' }).locator('.nb');
+      if (await chBadge.isVisible().catch(() => false)) await readChallenges(p);
     });
   }
 }
@@ -444,6 +446,13 @@ async function castVote(p) {
 async function readMessages(p) {
   const page = p.page;
   await openApp(page, 'Messages');
+  await page.getByRole('tab', { name: /Inbox/ }).click().catch(() => {});
+  for (const m of await page.locator('button.tipc:not(.rd)').all()) await m.click().catch(() => {});
+  await home(page);
+}
+async function readChallenges(p) {
+  const page = p.page;
+  await openApp(page, 'Challenges');
   const dec = page.locator('button.mono').first();
   if (await dec.isVisible().catch(() => false)) {
     await dec.click();
@@ -457,7 +466,6 @@ async function readMessages(p) {
       L(p.name, `memo ${acc ? 'ACCEPTED' : 'rejected'}`);
     }
   }
-  for (const m of await page.locator('button.tipc:not(.rd)').all()) await m.click().catch(() => {});
   await home(page);
 }
 

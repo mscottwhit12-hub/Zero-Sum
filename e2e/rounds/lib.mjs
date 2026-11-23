@@ -46,11 +46,21 @@ export async function startServer(name, { scale = 1, keepData = false } = {}) {
   const s = { dir, port, base: `http://localhost:${port}`, log, proc: null, scale };
   s.start = async () => {
     const out = [];
+    // A leftover test server on this port (from a crashed run) would answer instead of ours: refuse loudly.
+    const taken = await fetch(`${s.base}/api/health`).then(() => true, () => false);
+    if (taken) throw new Error(`port ${port} is already in use (a leftover test server?). Stop it: pkill -f "packages/server/src/main.ts"`);
     s.proc = spawn('node', ['node_modules/tsx/dist/cli.mjs', 'packages/server/src/main.ts'], {
       cwd: REPO,
       env: { ...process.env, PORT: String(port), DATA_DIR: `${dir}/data`, MEDIA_DIR: `${dir}/media`, ZS_TIME_SCALE: String(scale) },
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: true,
+    });
+    // If this script dies (crash, uncaught error), take the server down with it.
+    const child = s.proc;
+    process.once('exit', () => {
+      try {
+        process.kill(-child.pid, 'SIGKILL');
+      } catch {}
     });
     s.proc.stdout.on('data', (d) => out.push(d));
     s.proc.stderr.on('data', (d) => out.push(d));

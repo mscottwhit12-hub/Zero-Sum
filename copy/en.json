@@ -79,6 +79,7 @@
     "memo_rejected": "The confidential memo has been declined.",
     "espionage_fail": "EXPOSED: {player} was caught on a covert assignment.",
     "espionage_success_gm": "{player} completed a covert assignment.",
+    "espionage_claim_gm": "{player} says they finished a covert assignment. Check Espionage.",
     "bet_accepted": "{from} and {to} have a wager on {name}: {terms}.",
     "bet_settled": "{winner} collects {gold} on the {name} wager.",
     "bet_tie": "The {name} wager between {from} and {to} ended level. Stakes returned.",
@@ -126,7 +127,8 @@
       "vote": "Vote",
       "minter": "NFT Minter",
       "risk": "Risk",
-      "catan": "Catan"
+      "catan": "Catan",
+      "challenges": "Challenges"
     },
     "rerolls_info_aria": "What are re-rolls?",
     "rerolls_info_title": "Re-rolls",
@@ -169,7 +171,7 @@
     "memo_accept": "Accept",
     "memo_reject": "Reject",
     "memo_status": {
-      "accepted": "Accepted. Report to the Compliance Office when done.",
+      "accepted": "Accepted. Tap “I did it” when it's done.",
       "rejected": "Declined. This memo will self-destruct.",
       "succeeded": "Assignment complete. Reward granted.",
       "failed": "Assignment failed. You have been exposed."
@@ -189,7 +191,34 @@
     "dead_clue": "A tip from Logistics: the near-dead stock trades thin. A few determined buyers could move it a long way.",
     "peek_pick": "Choose one associate to investigate. One look only.",
     "peek_none": "No trades on record.",
-    "espionage_success": "Assignment complete. Check Messages.",
+    "espionage_success": "Assignment complete. Check Challenges.",
+    "espionage_not_yet": "The GM says not yet. Check Challenges.",
+    "ch": {
+      "how_title": "How challenges work",
+      "how": [
+        "The GM sends you a secret challenge.",
+        "Accept it or decline it.",
+        "Do it, then tap “I did it”.",
+        "The GM checks, and you get the reward.",
+        "The room may hear that you accepted or declined. Never what the challenge was."
+      ],
+      "new": "New",
+      "active": "Active",
+      "waiting": "Waiting for the GM",
+      "done": "Done",
+      "failed": "Failed",
+      "declined": "Declined",
+      "intel": "Intel",
+      "intel_empty": "Spy results you win (wiretaps, peeks, market clues) land here.",
+      "intel_from": "From: {text}",
+      "intel_see": "Your reward is under Intel.",
+      "did_it": "I did it",
+      "note": "Note for the GM (optional)",
+      "not_yet": "The GM says not yet. Keep going and claim again.",
+      "waiting_note": "You said: “{note}”",
+      "waiting_body": "Claimed. The GM will check.",
+      "none": "No challenges yet."
+    },
     "espionage_fail": "You've been exposed.",
     "achievement_new": "Achievement: {achievement}",
     "trading_closed_toast": "Trading closed. Your holdings auto-sell at the end; {fee}% fee on profits only.",

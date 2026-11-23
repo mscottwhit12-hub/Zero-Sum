@@ -351,6 +351,11 @@ export interface GmChallenge {
   reward: Reward;
   createdAt: number;
   reassignedFrom: number | null;
+  /** Set while the agent's "I did it" claim waits for a GM. */
+  claimedAt: number | null;
+  claimNote: string | null;
+  /** When a GM last said "not yet" to a claim. */
+  notYetAt: number | null;
 }
 export interface PeekTrade {
   securityId: string;
@@ -365,6 +370,10 @@ export interface MyChallenge {
   text: string;
   reward: Reward;
   createdAt: number;
+  resolvedAt: number | null;
+  claimedAt: number | null;
+  claimNote: string | null;
+  notYetAt: number | null;
   peek: { used: boolean; targetId: number | null; trades: PeekTrade[] } | null;
   wiretap: { mode: 'any' | 'pair'; result: WiretapResult | null } | null;
 }

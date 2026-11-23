@@ -105,6 +105,42 @@ describe('espionage', () => {
     expect((await call(t, gm, 'POST', `/api/challenges/${id}/resolve`, { success: false })).statusCode).toBe(409);
   });
 
+  it('claims: "I did it" with a note → GM "not yet" → claim again → approve pays; or fail ends it', async () => {
+    const t = await makeApp();
+    const { gm, devices } = await liveNight(t, 3);
+    const [a, b] = devices as [{ id: number; token: string }, { id: number; token: string }];
+    const id = (await call(t, gm, 'POST', '/api/challenges', { playerId: a.id, text: 'Win a hand of Uno.', reward: { type: 'gold', gold: 2 } })).json().id;
+    expect((await dev(t, a.token, 'POST', `/api/me/challenges/${id}/claim`, {})).statusCode).toBe(409); // not accepted yet
+    await dev(t, a.token, 'POST', `/api/me/challenges/${id}/respond`, { accept: true });
+    expect((await dev(t, b.token, 'POST', `/api/me/challenges/${id}/claim`, {})).statusCode).toBe(404); // not yours
+    expect((await call(t, gm, 'POST', `/api/challenges/${id}/not-yet`)).statusCode).toBe(409); // nothing claimed
+    expect((await dev(t, a.token, 'POST', `/api/me/challenges/${id}/claim`, { note: '  beat Ben,\n ask him  ' })).statusCode).toBe(200);
+    expect((await dev(t, a.token, 'POST', `/api/me/challenges/${id}/claim`, { note: 'again' })).statusCode).toBe(200); // double tap: no-op
+    let g = views(t, a.id).gm.gm!.challenges.find((c) => c.id === id)!;
+    expect(g).toMatchObject({ status: 'accepted', claimNote: 'beat Ben, ask him' });
+    expect(g.claimedAt).toEqual(expect.any(Number));
+    expect(feedKeys(t, true)).toContain('feed.espionage_claim_gm');
+    expect(feedKeys(t, false)).not.toContain('feed.espionage_claim_gm');
+    // not yet: back to active, can claim again
+    expect((await call(t, gm, 'POST', `/api/challenges/${id}/not-yet`)).statusCode).toBe(200);
+    const mine = views(t, a.id).me.me.challenges[0]!;
+    expect(mine).toMatchObject({ status: 'accepted', claimedAt: null, claimNote: null });
+    expect(mine.notYetAt).toEqual(expect.any(Number));
+    await dev(t, a.token, 'POST', `/api/me/challenges/${id}/claim`, { note: 'x'.repeat(300) });
+    g = views(t, a.id).gm.gm!.challenges.find((c) => c.id === id)!;
+    expect(g.claimNote).toHaveLength(140);
+    expect(g.notYetAt).toBeNull();
+    const before = views(t, a.id).me.me.cashH;
+    expect((await call(t, gm, 'POST', `/api/challenges/${id}/resolve`, { success: true })).json().status).toBe('succeeded');
+    expect(views(t, a.id).me.me.cashH - before).toBe(200);
+    // a claimed challenge can be failed instead
+    const id2 = (await call(t, gm, 'POST', '/api/challenges', { playerId: b.id, text: 'Hum the anthem.', reward: { type: 'reroll' } })).json().id;
+    await dev(t, b.token, 'POST', `/api/me/challenges/${id2}/respond`, { accept: true });
+    await dev(t, b.token, 'POST', `/api/me/challenges/${id2}/claim`, {});
+    expect((await call(t, gm, 'POST', `/api/challenges/${id2}/resolve`, { success: false })).json().status).toBe('failed');
+    expect((await dev(t, b.token, 'POST', `/api/me/challenges/${id2}/claim`, {})).statusCode).toBe(409);
+  });
+
   it('reject → reassign → fail exposes the agent; peek reward shows one target once', async () => {
     const t = await makeApp();
     const { gm, devices } = await liveNight(t, 3);

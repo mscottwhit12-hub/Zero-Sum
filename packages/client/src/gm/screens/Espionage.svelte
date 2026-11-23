@@ -39,7 +39,12 @@
   const rewardLabel = (c: GmChallenge) =>
     c.reward.type === 'gold' ? `${c.reward.gold} gold` : c.reward.type === 'custom' ? `Custom: ${c.reward.text}` : c.reward.type === 'hint' ? `Mechanic tip (${c.reward.tier ?? 'common'})` : c.reward.type === 'high_roller' ? 'High Roller ticket' : REWARDS.find((r) => r.id === c.reward.type)?.label;
   const STATUS: Record<string, string> = { sent: 'Sent', read: 'Read', accepted: 'Accepted', rejected: 'Rejected', succeeded: 'Success', failed: 'Failed', reassigned: 'Reassigned' };
-  const list = $derived(gs?.gm?.challenges ?? []);
+  const claimed = (c: GmChallenge) => c.status === 'accepted' && c.claimedAt != null;
+  // Claims waiting for a GM first, then the rest newest first.
+  const list = $derived([...(gs?.gm?.challenges ?? [])].sort((a, b) => Number(claimed(b)) - Number(claimed(a)) || b.id - a.id));
+  const waiting = $derived(list.filter(claimed).length);
+  const fail = (c: GmChallenge) =>
+    confirm(`Mark failed? ${playerName(gs, c.playerId)} gets no reward and is exposed on the TV.`) && run(() => post(`/api/challenges/${c.id}/resolve`, { success: false }), 'Marked failed');
 </script>
 
 <form class="panel" onsubmit={assign}>
@@ -79,19 +84,30 @@
 </form>
 
 <section class="panel">
-  <h2>Challenges</h2>
+  <h2>Challenges{#if waiting}<span class="badge live waitn">{waiting} claimed</span>{/if}</h2>
+  <p class="small muted">Players tap “I did it” in their Challenges app. Approve pays the reward; Not yet sends it back to them (they can claim again); Failed ends it.</p>
   {#each list as c (c.id)}
     <div class="line">
       <div class="spread">
         <strong>{playerName(gs, c.playerId)}</strong>
-        <span class="badge" class:live={c.status === 'accepted'} class:warn={c.status === 'rejected'}>{STATUS[c.status]}</span>
+        <span class="badge" class:live={c.status === 'accepted'} class:warn={c.status === 'rejected'}>{claimed(c) ? 'Claimed done' : STATUS[c.status]}</span>
       </div>
       <div class="small">{c.text}</div>
       <div class="small muted">{rewardLabel(c)}{c.reassignedFrom ? ' · reassigned' : ''}</div>
-      {#if c.status === 'accepted'}
+      {#if claimed(c)}
+        <div class="claim small">
+          “I did it”{c.claimNote ? `: ${c.claimNote}` : ' (no note)'} · {new Date(c.claimedAt!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+        </div>
+        <div class="actions">
+          <button class="primary" onclick={() => run(() => post(`/api/challenges/${c.id}/resolve`, { success: true }), 'Approved: reward paid')}>Approve</button>
+          <button onclick={() => run(() => post(`/api/challenges/${c.id}/not-yet`), 'Sent back: not yet')}>Not yet</button>
+          <button class="danger" onclick={() => fail(c)}>Failed</button>
+        </div>
+      {:else if c.status === 'accepted'}
+        {#if c.notYetAt}<div class="small muted">You said not yet at {new Date(c.notYetAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</div>{/if}
         <div class="actions">
           <button class="primary" onclick={() => run(() => post(`/api/challenges/${c.id}/resolve`, { success: true }), 'Marked success')}>Success</button>
-          <button class="danger" onclick={() => confirm(`Mark failed? ${playerName(gs, c.playerId)} will be exposed on the TV.`) && run(() => post(`/api/challenges/${c.id}/resolve`, { success: false }), 'Marked failed')}>Fail</button>
+          <button class="danger" onclick={() => fail(c)}>Fail</button>
         </div>
       {:else if c.status === 'rejected'}
         <div class="actions">
@@ -107,3 +123,18 @@
     <p class="muted">No challenges yet.</p>
   {/each}
 </section>
+
+<style>
+  .waitn {
+    margin-left: 0.6rem;
+    vertical-align: 0.15em;
+  }
+  .claim {
+    margin-top: 0.3rem;
+    padding: 0.35rem 0.6rem;
+    border-left: 3px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    border-radius: 6px;
+    overflow-wrap: anywhere;
+  }
+</style>

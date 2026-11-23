@@ -17,6 +17,7 @@
   import Wallet from './apps/Wallet.svelte';
   import Vote from './apps/Vote.svelte';
   import RiskApp from './apps/RiskApp.svelte';
+  import Challenges from './apps/Challenges.svelte';
   import CatanApp from './apps/CatanApp.svelte';
   import { minterBrand } from './fun/minter/themes.svelte';
   import { FUN_APPS } from './fun';
@@ -143,6 +144,7 @@
     { id: 'market', icon: '↗' },
     { id: 'bets', icon: '⚄' },
     { id: 'messages', icon: '✉' },
+    { id: 'challenges', icon: '✦' },
     { id: 'feed', icon: '☰' },
     { id: 'rules', icon: '§' },
     { id: 'profile', icon: '☺' },
@@ -204,6 +206,7 @@
       },
       'chat:message': (d) => window.dispatchEvent(new CustomEvent('gn:chat', { detail: d })),
       'vote:bounty': (d) => toast(t('phone.vote_bounty', { gold: signedGold((d as { goldH: number }).goldH) })),
+      'espionage:notyet': () => toast(t('phone.espionage_not_yet')),
       'espionage:result': (d) => toast((d as { success: boolean }).success ? t('phone.espionage_success') : t('phone.espionage_fail'), (d as { success: boolean }).success ? 'ok' : 'error'),
       'achievement:new': (d) => {
         const a = d as { playerId: number; type: string };
@@ -264,7 +267,6 @@
   let feedSeen = $state(Number(store.get('gn_feed_seen') ?? 0));
   const unreadMessages = $derived(
     (s?.me?.messages.filter((m) => !m.read).length ?? 0) +
-      (s?.me?.challenges.filter((c) => c.status === 'sent').length ?? 0) +
       (s?.me?.tips?.filter((x) => !x.read).length ?? 0) +
       (s?.me?.gifts?.filter((x) => !x.read).length ?? 0),
   );
@@ -303,10 +305,21 @@
   });
   const unseenFeed = $derived((s?.feed ?? []).filter((f) => f.id > feedSeen).length);
   const chatUnread = $derived(s?.me?.chatUnread ?? 0);
-  const badges = $derived<Record<string, number>>({ messages: unreadMessages + chatUnread, feed: unseenFeed, vote: voteBadge });
+  // Challenges badge: new challenges, plus GM answers (done, failed, "not yet") since the app was last open.
+  let chSeen = $state(Number(store.get('gn_ch_seen') ?? 0));
+  const challengeBadge = $derived(
+    (s?.me?.challenges ?? []).filter((c) => c.status === 'sent' || Math.max(c.resolvedAt ?? 0, c.notYetAt ?? 0) > chSeen).length,
+  );
+  $effect(() => {
+    if (app !== 'challenges') return;
+    void s?.me?.challenges;
+    chSeen = Date.now();
+    store.set('gn_ch_seen', String(chSeen));
+  });
+  const badges = $derived<Record<string, number>>({ messages: unreadMessages + chatUnread, challenges: challengeBadge, feed: unseenFeed, vote: voteBadge });
   let lastTotal = -1;
   $effect(() => {
-    const total = unreadMessages + chatUnread + unseenFeed + voteBadge;
+    const total = unreadMessages + chatUnread + challengeBadge + unseenFeed + voteBadge;
     if (lastTotal >= 0 && total > lastTotal) navigator.vibrate?.(60);
     lastTotal = total;
   });
@@ -432,6 +445,7 @@
             {:else if app === 'market'}<Market {s} />
             {:else if app === 'bets'}<Bets {s} />
             {:else if app === 'messages'}<MessagesHub {s} inboxUnread={unreadMessages} {chatUnread} />
+            {:else if app === 'challenges'}<Challenges {s} />
             {:else if app === 'feed'}<Feed {s} />
             {:else if app === 'rules'}<Rules {s} />
             {:else if app === 'profile'}<Profile {s} onsignout={() => { live?.close(); route(); }} />

@@ -118,8 +118,7 @@ try {
   await dev(ps[3], s, 'POST', `/api/me/challenges/${memo.id}/respond`, { accept: true });
   await api(gm.req, s.base, 'POST', `/api/challenges/${memo.id}/resolve`, { success: true });
   const pd = ps[3].page;
-  await openApp(pd, 'Messages'); await sleep(900);
-  await pd.getByRole('tab', { name: /Inbox/ }).click(); await sleep(400);
+  await openApp(pd, 'Challenges'); await sleep(900); // wiretaps live under Intel since the Challenges app
   await pd.getByLabel('First associate').selectOption({ label: 'Ann' });
   await pd.getByLabel('Second associate').selectOption({ label: 'Ben' });
   await pd.getByRole('button', { name: 'Listen in' }).click(); await sleep(1200);

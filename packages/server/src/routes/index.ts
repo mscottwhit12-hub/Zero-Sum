@@ -28,7 +28,7 @@ import { zip } from '../services/zip';
 import { getNight, type PlayerRow } from '../services/state';
 import { CSV_KINDS, exportNightCsv, exportNightJson, listNights } from '../services/exports';
 import { replayFinale, skipFinale } from '../services/night';
-import { createChallenge, readChallenge, reassignChallenge, resolveChallenge, respondChallenge, usePeek } from '../services/espionage';
+import { createChallenge, readChallenge, reassignChallenge, resolveChallenge, respondChallenge, usePeek, claimChallenge, notYetChallenge } from '../services/espionage';
 import { audit, auditNames, auditTail } from '../services/audit';
 import {
   createSubGm,
@@ -358,6 +358,7 @@ export function registerPlayerRoutes(app: FastifyInstance, ctx: Ctx) {
   });
   app.post('/api/me/tips/trade-reroll', async (req) => tradeRerollForHint(ctx, device(req)));
   app.post<Id>('/api/me/challenges/:id/respond', async (req) => respondChallenge(ctx, device(req), Number(req.params.id), b(req.body).accept === true));
+  app.post<Id>('/api/me/challenges/:id/claim', async (req) => claimChallenge(ctx, device(req), Number(req.params.id), b(req.body).note));
   // Player chat (device auth) + wiretap reward
   app.get('/api/me/chats', async (req) => ({ chats: myChats(ctx, device(req)) }));
   app.post('/api/me/chats', async (req) => ({ chat: startChat(ctx, device(req), b(req.body)) }));
@@ -389,6 +390,7 @@ export function registerPlayerRoutes(app: FastifyInstance, ctx: Ctx) {
   app.patch<Id>('/api/handicap/:id', async (req) => setHandicapOffset(ctx, requireGm(ctx, req, { master: true }), Number(req.params.id), b(req.body)));
   app.post<Id>('/api/challenges/:id/reassign', async (req) => reassignChallenge(ctx, requireGm(ctx, req), Number(req.params.id), b(req.body).playerId));
   app.post<Id>('/api/challenges/:id/resolve', async (req) => resolveChallenge(ctx, requireGm(ctx, req), Number(req.params.id), b(req.body).success === true));
+  app.post<Id>('/api/challenges/:id/not-yet', async (req) => notYetChallenge(ctx, requireGm(ctx, req), Number(req.params.id)));
 
   // Phase 7 — rulebook (read: anyone; edit: Master)
   app.get('/api/rules', async () => ({ rules: listRules(ctx) }));

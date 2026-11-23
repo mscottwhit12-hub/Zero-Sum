@@ -73,6 +73,10 @@
   const PRIMARY = new Set<string>(['dashboard', 'games', 'players', 'market', 'seating', 'notify']);
   const isMain = (r: Nav) => PRIMARY.has(r.id) || r.id.startsWith('board-');
   const NAV_MAIN = $derived(NAV.filter(isMain));
+  /** Counts on nav tabs: challenge claims waiting for a GM. */
+  const claimsWaiting = $derived((gmState?.gm?.challenges ?? []).filter((c) => c.status === 'accepted' && c.claimedAt != null).length);
+  const navCount = (id: string) => (id === 'espionage' ? claimsWaiting : 0);
+  const moreCount = $derived(NAV.filter((r) => !BAR.some((x) => x.id === r.id)).reduce((n, r) => n + navCount(r.id), 0));
   const NAV_REST = $derived(NAV.filter((r) => !isMain(r)));
   /** Phone bottom bar: board tabs first, then field actions, four buttons in all; everything else under More. */
   const BAR = $derived<Nav[]>([...boardTabs.slice(0, 2), ...ROUTES.filter((r) => r.field).slice(0, 4 - Math.min(2, boardTabs.length))]);
@@ -170,11 +174,11 @@
     {#if layout === 'laptop'}
       <nav class="side">
         {#each NAV_MAIN as r (r.id)}
-          <button class="main" class:on={route === r.id} class:board={r.id.startsWith('board-')} onclick={() => go(r.id)}>{r.label}</button>
+          <button class="main" class:on={route === r.id} class:board={r.id.startsWith('board-')} onclick={() => go(r.id)}>{r.label}{#if navCount(r.id)} <span class="ncount">{navCount(r.id)}</span>{/if}</button>
         {/each}
         <div class="navsep" aria-hidden="true"></div>
         {#each NAV_REST as r (r.id)}
-          <button class="minor" class:on={route === r.id} onclick={() => go(r.id)}>{r.label}</button>
+          <button class="minor" class:on={route === r.id} onclick={() => go(r.id)}>{r.label}{#if navCount(r.id)} <span class="ncount">{navCount(r.id)}</span>{/if}</button>
         {/each}
       </nav>
     {/if}
@@ -210,14 +214,14 @@
       <!-- Field actions first on the phone (spec §16). -->
       <nav class="bottom">
         {#each BAR as r (r.id)}
-          <button class:on={route === r.id} onclick={() => go(r.id)}>{r.label}</button>
+          <button class:on={route === r.id} onclick={() => go(r.id)}>{r.label}{#if navCount(r.id)} <span class="ncount">{navCount(r.id)}</span>{/if}</button>
         {/each}
-        <button class:on={moreOpen || !BAR.some((r) => r.id === route)} onclick={() => (moreOpen = !moreOpen)}>More</button>
+        <button class:on={moreOpen || !BAR.some((r) => r.id === route)} onclick={() => (moreOpen = !moreOpen)}>More{#if moreCount} <span class="ncount">{moreCount}</span>{/if}</button>
       </nav>
       {#if moreOpen}
         <div class="more panel">
           {#each NAV.filter((r) => !BAR.some((x) => x.id === r.id)) as r (r.id)}
-            <button class="big" class:minor={!isMain(r)} onclick={() => go(r.id)}>{r.label}</button>
+            <button class="big" class:minor={!isMain(r)} onclick={() => go(r.id)}>{r.label}{#if navCount(r.id)} <span class="ncount">{navCount(r.id)}</span>{/if}</button>
           {/each}
         </div>
       {/if}
