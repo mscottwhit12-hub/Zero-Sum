@@ -18,7 +18,8 @@ export interface NightInfo {
   /** End of night: the finale clock (elapsed = now − start; frozen at pausedEl while paused) and where each part starts. */
   finaleCtl?: { start: number; pausedEl: number | null } | null;
   finaleSegments?: { at: number; label: string }[] | null;
-  rules: { feeFrac: number; investCapH: number; lockoutMinutes: number; minTradeH: number; endSellProfitFeeFrac: number };
+  /** `investCapH` null = no investment cap. */
+  rules: { feeFrac: number; investCapH: number | null; lockoutMinutes: number; minTradeH: number; endSellProfitFeeFrac: number };
 }
 export interface PlayerInfo {
   id: number;
@@ -452,7 +453,8 @@ export interface Me {
   netWorthH: number;
   rank: number | null;
   rerollsLeft: number;
-  capRemainingH: number;
+  /** null = no investment cap (only cash limits a trade). */
+  capRemainingH: number | null;
   holdings: Holding[];
   achievements: { type: string; createdAt: number }[];
   messages: { id: number; message: string; createdAt: number; read: boolean }[];

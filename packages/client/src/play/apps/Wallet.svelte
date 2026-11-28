@@ -19,7 +19,7 @@
     </span>
     <b>{me.rerollsLeft}</b>
   </div>
-  <div class="kv"><span>Can still invest</span><b>{gold(me.capRemainingH)}</b></div>
+  <div class="kv"><span>Can still invest</span><b>{me.capRemainingH == null ? 'No limit' : gold(me.capRemainingH)}</b></div>
 </div>
 
 <div class="cd">

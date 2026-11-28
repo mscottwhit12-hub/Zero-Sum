@@ -92,6 +92,23 @@ describe('join', () => {
 });
 
 describe('trading', () => {
+  it('unlimited investment (GM setting): no cap on buys, phones get "no limit", switching back restores the cap', async () => {
+    const t = await makeApp();
+    const { gm, devices } = await liveNight(t, 2);
+    const a = devices[0]!.token;
+    await call(t, gm, 'POST', '/api/night/adjustments', { playerId: devices[0]!.id, gold: 40, reason: 'test' });
+    expect((await dev(t, a, 'POST', '/api/trade/buy', { securityId: 'crypto', gold: 30 })).json().error).toBe('over_cap');
+    expect((await call(t, gm, 'PATCH', '/api/night/settings', { market: { unlimitedInvest: 'yes' } })).statusCode).toBe(400);
+    expect((await call(t, gm, 'PATCH', '/api/night/settings', { market: { unlimitedInvest: true } })).statusCode).toBe(200);
+    const st = () => computeNightState(t.ctx, currentNight(t.ctx)!.id)!;
+    expect(playerView(t.ctx, st(), devices[0]!.id)!.me.capRemainingH).toBeNull();
+    expect(publicView(t.ctx, st()).night!.rules.investCapH).toBeNull();
+    expect((await dev(t, a, 'POST', '/api/trade/buy', { securityId: 'crypto', gold: 30 })).json()).toMatchObject({ side: 'buy' });
+    await call(t, gm, 'PATCH', '/api/night/settings', { market: { unlimitedInvest: null } });
+    runTick(t.ctx, currentNight(t.ctx)!.id);
+    expect(playerView(t.ctx, st(), devices[0]!.id)!.me.capRemainingH).toBe(0);
+    expect((await dev(t, a, 'POST', '/api/trade/buy', { securityId: 'crypto', gold: 1 })).json().error).toBe('over_cap');
+  });
   it('buy → lot locked 5 min → sell FIFO; cap, fee, rate limit, frozen states; impulse queued', async () => {
     const t = await makeApp();
     const { gm, devices } = await liveNight(t, 3);

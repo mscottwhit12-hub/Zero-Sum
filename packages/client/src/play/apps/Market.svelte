@@ -35,7 +35,7 @@
   const canShort = $derived(!!sec && sec.playerId !== me.id);
   const nms = $derived(nightNow(s.night, now));
   const unlocked = $derived(holding ? holding.lots.filter((l) => l.unlockNms <= nms).reduce((a, l) => a + l.sharesH, 0) : 0);
-  const maxBuy = $derived(Math.floor(Math.min(me.cashH, me.capRemainingH) / 10) / 10);
+  const maxBuy = $derived(Math.floor(Math.min(me.cashH, me.capRemainingH ?? Infinity) / 10) / 10);
   const mmss = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`;
   const msg = (e: unknown) => e;
 
@@ -176,7 +176,7 @@
       {#each [1, 5, 10] as q}<button class="chip" onclick={() => (amount = q)}>{q}</button>{/each}
       <button class="chip" onclick={() => (amount = maxBuy)}>Max</button>
     </div>
-    <p>Fee {Math.round(rules.feeFrac * 100)}% · shares lock for {rules.lockoutMinutes} min · you can invest {gold(me.capRemainingH)} more</p>
+    <p>Fee {Math.round(rules.feeFrac * 100)}% · shares lock for {rules.lockoutMinutes} min · {me.capRemainingH == null ? 'no investment limit' : `you can invest ${gold(me.capRemainingH)} more`}</p>
     <button class="primary big" disabled={!tradable || busy || !amount} onclick={doBuy}>Buy</button>
   </div>
 

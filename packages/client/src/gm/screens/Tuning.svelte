@@ -13,6 +13,13 @@
     await run(() => patch('/api/night/settings', dialPatch(d, STEPS[i]!)), `${d.label}: ${factorText(STEPS[i]!)}`);
     busy = null;
   }
+  // No investment cap at all (Tate, Nov 28): the cap dial stops mattering while this is on.
+  const unlimited = $derived(!!(resolved as { market?: { unlimitedInvest?: boolean } } | null)?.market?.unlimitedInvest);
+  async function setUnlimited(on: boolean) {
+    busy = 'unlimited';
+    await run(() => patch('/api/night/settings', { market: { unlimitedInvest: on ? true : null } }), on ? 'Investment: unlimited' : 'Investment cap back on');
+    busy = null;
+  }
 </script>
 
 {#each DIAL_GROUPS as g (g.title)}
@@ -22,24 +29,34 @@
     {#each g.dials as d (d.id)}
       {@const f = dialFactor(d, resolved)}
       {@const i = nearestStep(f)}
-      <div class="dial">
+      {@const off = d.id === 'cap' && unlimited}
+      <div class="dial" class:off>
         <div class="dl">
           <b>{d.label}</b>
           <span class="small muted">{d.help}</span>
         </div>
         <div class="dc">
-          <button aria-label="Less {d.label}" disabled={busy !== null || STEPS[i]! <= (d.minFactor ?? 0)} onclick={() => step(d, -1)}>−</button>
+          <button aria-label="Less {d.label}" disabled={off || busy !== null || STEPS[i]! <= (d.minFactor ?? 0)} onclick={() => step(d, -1)}>−</button>
           <span class="meter" aria-hidden="true"><i style="width:{(Math.min(f, 3) / 3) * 100}%" class:changed={Math.abs(f - 1) > 0.001}></i><em style="left:{100 / 3}%"></em></span>
           <span class="mono val" aria-live="polite">{factorText(+f.toFixed(2))}</span>
-          <button aria-label="More {d.label}" disabled={busy !== null || i === STEPS.length - 1} onclick={() => step(d, 1)}>+</button>
+          <button aria-label="More {d.label}" disabled={off || busy !== null || i === STEPS.length - 1} onclick={() => step(d, 1)}>+</button>
           {#if Math.abs(f - 1) > 0.001}<button class="small" title="Back to normal" disabled={busy !== null} onclick={() => run(() => patch('/api/night/settings', dialPatch(d, 1)), `${d.label}: normal`)}>↺</button>{/if}
         </div>
       </div>
+      {#if d.id === 'cap'}
+        <label class="unl">
+          <input type="checkbox" checked={unlimited} disabled={busy !== null} onchange={(e) => setUnlimited((e.currentTarget as HTMLInputElement).checked)} />
+          <span><b>Unlimited investment</b> <span class="small muted">No cap: players can put in as much gold as they have.</span></span>
+        </label>
+      {/if}
     {/each}
   </section>
 {/each}
 
 <style>
+  .dial.off { opacity: 0.45; }
+  .unl { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0 0 0.55rem; }
+  .unl input { margin-top: 0.2rem; }
   .dial {
     display: flex;
     flex-wrap: wrap;

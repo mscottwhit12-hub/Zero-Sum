@@ -84,8 +84,18 @@ export function openCostBasisH(lots: Lot[], playerId: string): GoldH {
   return lots.filter((l) => l.playerId === playerId && l.sharesH > 0).reduce((a, l) => a + l.costBasisH, 0);
 }
 
-/** How much more the player may invest under the cap. */
+/** Stands in for "no cap" where a number is needed (the player's cash is the only limit then). */
+export const NO_CAP_H: GoldH = 1e12;
+
+/** Whether a player's open positions plus `addH` would go over the cap (never, with no cap). */
+export function overCap(lots: Lot[], playerId: string, addH: GoldH, settings: Settings): boolean {
+  if (settings.market.unlimitedInvest) return false;
+  return openCostBasisH(lots, playerId) + addH > toH(settings.market.investCap);
+}
+
+/** How much more the player may invest under the cap (`NO_CAP_H` with no cap). */
 export function capRemainingH(lots: Lot[], playerId: string, settings: Settings): GoldH {
+  if (settings.market.unlimitedInvest) return NO_CAP_H;
   return Math.max(0, toH(settings.market.investCap) - openCostBasisH(lots, playerId));
 }
 
@@ -120,7 +130,7 @@ export function buy(input: BuyInput, settings: Settings): BuyResult {
   const costH = valueH(sharesH, price);
   const feeH = Math.round(costH * m.feeFrac);
   const totalH = costH + feeH;
-  if (openCostBasisH(input.lots, input.playerId) + totalH > toH(m.investCap)) return { ok: false, error: 'over_cap' };
+  if (overCap(input.lots, input.playerId, totalH, settings)) return { ok: false, error: 'over_cap' };
   const now = input.gate.now;
   const lot: Lot = {
     id: input.lotId,
@@ -282,7 +292,7 @@ export function openShort(input: ShortInput, settings: Settings): BuyResult {
   const costH = valueH(sharesH, price);
   const feeH = Math.round(costH * m.feeFrac);
   const totalH = costH + feeH;
-  if (openCostBasisH(input.lots, input.playerId) + totalH > toH(m.investCap)) return { ok: false, error: 'over_cap' };
+  if (overCap(input.lots, input.playerId, totalH, settings)) return { ok: false, error: 'over_cap' };
   const now = input.gate.now;
   const lot: Lot = {
     id: input.lotId,

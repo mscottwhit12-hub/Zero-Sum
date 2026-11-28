@@ -55,6 +55,8 @@ export interface Settings {
     /** Night-end auto-sell: fee on profit only, per position (player × security). Losing positions pay nothing. */
     endSellProfitFeeFrac: number;
     investCap: number;
+    /** No investment cap at all (Tate, Nov 28): players can put in as much gold as they have. Off by default. */
+    unlimitedInvest: boolean;
     minTrade: number;
     lockoutMinutes: number;
     bands: Record<SecurityKind, Band>;
@@ -240,6 +242,7 @@ export const DEFAULT_SETTINGS: Settings = {
     feeFrac: 0.03,
     endSellProfitFeeFrac: 0.1,
     investCap: 25,
+    unlimitedInvest: false,
     minTrade: 1,
     lockoutMinutes: 5,
     bands: {
@@ -358,6 +361,7 @@ export function validateSettings(s: Settings): SettingsIssue[] {
   frac(m.slippage, 'market.slippage');
   frac(m.endSellProfitFeeFrac, 'market.endSellProfitFeeFrac');
   pos(m.investCap, 'market.investCap');
+  need(typeof m.unlimitedInvest === 'boolean', 'market.unlimitedInvest', 'must be true or false');
   pos(m.minTrade, 'market.minTrade');
   nonNeg(m.lockoutMinutes, 'market.lockoutMinutes');
   for (const k of Object.keys(m.bands) as SecurityKind[]) {

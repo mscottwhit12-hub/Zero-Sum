@@ -180,3 +180,6 @@ Tate's answers: Play now crossfades in, the queue plays after the current track 
 ### 4z2. Sub-GM challenges go straight out (Nov 28)
 Tate: the Master no longer approves sub-GM challenges. `createChallenge` / `reassignChallenge` no longer turn a sub-GM's challenge into an offer; it is sent at once (feed, TV, the player). `decideProposal` stays so offers stored before the change (an update during a live night) can still be sent or declined. Tests: server 214; `subgm` 21/21, `challenges` 26/26.
 
+### 4z3. Unlimited investment switch (Nov 28)
+Tate: an unlimited-investment option in GM settings. Engine `market.unlimitedInvest` (default false); `overCap` / `capRemainingH` skip the cap when it is on (`NO_CAP_H` stands in where a number is needed). Views send `capRemainingH: null` and `rules.investCapH: null`; phone Wallet "Can still invest: No limit", Market "no investment limit", Rules "no invest cap"; the Max chip goes up to the player's cash. GM Settings › Trading rules: "Unlimited investment" checkbox under the Investment cap dial (the dial greys out while it is on); also in Advanced.
+

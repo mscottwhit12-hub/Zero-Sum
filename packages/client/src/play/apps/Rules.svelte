@@ -28,7 +28,7 @@
 {#if !q}
   <details>
     <summary>Tonight’s numbers</summary>
-    <p>Trade fee {Math.round(r.feeFrac * 100)}% · invest cap {gold(r.investCapH)} gold · lockout {r.lockoutMinutes} min · minimum trade {gold(r.minTradeH)} gold · end-of-night fee {Math.round(r.endSellProfitFeeFrac * 100)}% of profits.</p>
+    <p>Trade fee {Math.round(r.feeFrac * 100)}% · {r.investCapH == null ? 'no invest cap' : `invest cap ${gold(r.investCapH)} gold`} · lockout {r.lockoutMinutes} min · minimum trade {gold(r.minTradeH)} gold · end-of-night fee {Math.round(r.endSellProfitFeeFrac * 100)}% of profits.</p>
   </details>
 {/if}
 

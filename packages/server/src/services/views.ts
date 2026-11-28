@@ -56,7 +56,8 @@ export interface PublicView {
     finaleSegments: { at: number; label: string }[] | null;
     recapDone: boolean;
     /** Trade rules players need to see. */
-    rules: { feeFrac: number; investCapH: GoldH; lockoutMinutes: number; minTradeH: GoldH; endSellProfitFeeFrac: number };
+    /** `investCapH` null = no investment cap (GM setting `market.unlimitedInvest`). */
+    rules: { feeFrac: number; investCapH: GoldH | null; lockoutMinutes: number; minTradeH: GoldH; endSellProfitFeeFrac: number };
   };
   players: { id: number; displayName: string; ticker: string; color: string | null; avatarPath: string | null; left: boolean }[];
   standings: { playerId: number; netWorthH: GoldH; rank: number }[];
@@ -97,7 +98,7 @@ export function publicView(ctx: Ctx, st: NightState): PublicView {
       finaleSegments: n.status === 'ended' ? finaleSegments(finale(ctx, n.id)) : null,
       rules: {
         feeFrac: st.settings.market.feeFrac,
-        investCapH: Math.round(st.settings.market.investCap * 100),
+        investCapH: st.settings.market.unlimitedInvest ? null : Math.round(st.settings.market.investCap * 100),
         lockoutMinutes: st.settings.market.lockoutMinutes,
         minTradeH: Math.round(st.settings.market.minTrade * 100),
         endSellProfitFeeFrac: st.settings.market.endSellProfitFeeFrac,
@@ -144,7 +145,8 @@ export interface PlayerView extends PublicView {
     netWorthH: GoldH;
     rank: number | null;
     rerollsLeft: number;
-    capRemainingH: GoldH;
+    /** null = no investment cap: only the player's cash limits a trade. */
+    capRemainingH: GoldH | null;
     holdings: { securityId: string; short: boolean; sharesH: number; costBasisH: GoldH; valueH: GoldH; lots: { sharesH: number; unlockNms: number; entry?: number }[] }[];
     achievements: { type: string; createdAt: number }[];
     messages: { id: number; message: string; createdAt: number; read: boolean }[];
@@ -193,7 +195,7 @@ export function playerView(ctx: Ctx, st: NightState, playerId: number, base?: Pu
       netWorthH: standing?.netWorthH ?? row?.cashH ?? 0,
       rank: standing?.rank ?? null,
       rerollsLeft: p.reroll_tokens_left,
-      capRemainingH: capRemainingH(st.lots, id, st.settings),
+      capRemainingH: st.settings.market.unlimitedInvest ? null : capRemainingH(st.lots, id, st.settings),
       holdings: [...bySec].map(([, ls]) => {
         const securityId = ls[0]!.securityId;
         const short = !!ls[0]!.short;

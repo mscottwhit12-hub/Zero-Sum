@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buy, capRemainingH, coverShort, liquidateAll, openShort, sell, type Lot, type SecurityState, type TradeGate } from '../src';
+import { NO_CAP_H, buy, capRemainingH, coverShort, liquidateAll, openShort, sell, type Lot, type SecurityState, type TradeGate } from '../src';
 import { spec } from './fixtures';
 
 const S = spec();
@@ -58,6 +58,14 @@ describe('buy', () => {
   });
   it('cap counts open cost basis across all securities', () => {
     expect(capRemainingH([lot('o', 90, 4500, 0)], 'a', S)).toBe(500);
+  });
+  it('unlimited investment: no cap on buys or shorts, only cash limits a trade', () => {
+    const U = { ...S, market: { ...S.market, unlimitedInvest: true } };
+    const full = [lot('o', 90, 4500, 0)];
+    expect(capRemainingH(full, 'a', U)).toBe(NO_CAP_H);
+    expect(buy({ playerId: 'a', security: sec(50), goldH: 1000, cashH: 2000, lots: full, gate, lotId: 'l' }, U).ok).toBe(true);
+    expect(openShort({ playerId: 'a', security: sec(50), goldH: 1000, cashH: 2000, lots: full, gate, lotId: 's' }, U).ok).toBe(true);
+    expect(buy({ playerId: 'a', security: sec(50), goldH: 1000, cashH: 500, lots: full, gate, lotId: 'l' }, U)).toEqual({ ok: false, error: 'insufficient_gold' });
   });
   it('index is buyable but has no impact', () => {
     const r = buy({ playerId: 'a', security: sec(50, 'index'), goldH: 1000, cashH: 2000, lots: [], gate, lotId: 'l' }, S);
