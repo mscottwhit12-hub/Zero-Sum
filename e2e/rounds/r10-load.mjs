@@ -90,18 +90,24 @@ try {
     R.check(r.status === 200, 'load', `result for Table ${k + 1} saved`, JSON.stringify(r.body).slice(0, 120));
   }
   await sleep(3000);
-  // Phones agree with the server.
+  // Phones agree with the server. Handicap gifts keep landing every night-hour (one wall minute at 60×), so each
+  // phone is compared with the server's figure just before and just after reading it.
   let mismatch = 0;
-  const ledger = (await night(gm)).gm.ledger;
+  const seen = [];
+  const cashOf = async (id) => ((await night(gm)).gm.ledger.find((l) => l.playerId === id).cashH / 100).toFixed(2);
   for (const p of ps.slice(0, 6)) {
     await openApp(p.page, 'Wallet').catch(() => {});
     await sleep(300);
+    const before = await cashOf(p.id);
     const txt = await p.page.locator('body').innerText();
-    const cash = (ledger.find((l) => l.playerId === p.id).cashH / 100).toFixed(2);
-    if (!txt.includes(cash)) mismatch++;
+    const after = await cashOf(p.id);
+    if (!txt.includes(before) && !txt.includes(after)) {
+      mismatch++;
+      seen.push(`${p.name ?? p.id}: server ${before}/${after}, phone "${(txt.match(/[\d,]+\.\d\d/g) ?? []).slice(0, 4).join(' ')}"`);
+    }
     await home(p.page);
   }
-  R.check(mismatch === 0, 'load', 'phone wallets match the server after the chaos', `${mismatch} of 6 phones show a different cash figure`);
+  R.check(mismatch === 0, 'load', 'phone wallets match the server after the chaos', `${mismatch} of 6 phones show a different cash figure: ${seen.join(' | ')}`);
   R.ok(`network failures (expected only during the crash window): ${netFails}`);
   const sorted = [...lat].sort((a, b) => a - b);
   const p95 = sorted[Math.floor(sorted.length * 0.95)];

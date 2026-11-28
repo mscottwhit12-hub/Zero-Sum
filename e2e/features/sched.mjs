@@ -16,9 +16,9 @@ try {
   const g = (await api(gm.req, s.base, 'POST', '/api/games', { name: 'Clue', participants: ids, tableId: t1, plannedStart: now + 150 * 60_000, plannedDurationHours: 1 })).body.game;
   const gp = gm.page;
   await gmRoute(gp, 'games'); await sleep(1200);
-  const pxMin = await gp.evaluate(() => { const a = [...document.querySelectorAll('.tick')].map((e) => e.getBoundingClientRect().left); return a.length > 1 ? (a[1] - a[0]) / 30 : 2; });
+  const pxMin = await gp.evaluate(() => { const a = [...document.querySelectorAll('.tick')].map((e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; }); return a.length > 1 ? (a[1] - a[0]) / 30 : 2; });
   const drag = async (min) => {
-    const pxMin = await gp.evaluate(() => { const a = [...document.querySelectorAll('.tick')].map((e) => e.getBoundingClientRect().left); return a.length > 1 ? (a[1] - a[0]) / 30 : 2; });
+    const pxMin = await gp.evaluate(() => { const a = [...document.querySelectorAll('.tick')].map((e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; }); return a.length > 1 ? (a[1] - a[0]) / 30 : 2; });
     const bb = await gp.locator('.blk', { hasText: 'Clue' }).first().boundingBox();
     const before = (await night(gm)).games.find((x) => x.id === g.id).plannedStart;
     await gp.mouse.move(bb.x + 20, bb.y + bb.height / 2); await gp.mouse.down();

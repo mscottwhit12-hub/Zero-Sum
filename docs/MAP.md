@@ -25,10 +25,11 @@ the **client** has three apps: `play/` (phones), `gm/` (GM console), `tv/` (disp
 | Game boards (Catan, Risk, poker, …) | — | `services/boards.ts` | GM `gm/boards/<game>/` (+ `contract.ts`, `index.ts`); phone `play/apps/CatanApp.svelte`, `RiskApp.svelte` |
 | Seating, tables, colours, props | `engine/src/props.ts` (prop kinds, fit, colours) | `services/seating.ts` | drawing `shared/FloorPlan.svelte`, prop art `shared/propArt.ts` + `PropSprite.svelte`, seat maths `shared/seating.ts`; GM `gm/screens/Seating.svelte`; TV close-up `tv/TableView.svelte` |
 | Votes / incoming call, kingfall | `votes.ts`, `clock.ts`, `kingfall.ts` | `services/votes.ts` | phone `play/apps/Vote.svelte` |
-| Achievements, hints, handicaps | `achievements.ts`, `hints.ts`, `handicap.ts` | `services/achievements.ts`, `hints.ts`, `handicap.ts` | GM `Handicaps.svelte` |
+| Achievements, handicaps | `achievements.ts`, `handicap.ts` | `services/achievements.ts`, `handicap.ts` | GM `Handicaps.svelte` |
+| Tips (GM-written only) | — | `services/hints.ts` | GM `SendTip.svelte` (in `Notify.svelte`; sub-GMs: `Espionage.svelte`); phone `play/apps/Messages.svelte` |
 | Minter (idle mini-game) | `minter.ts` | `services/minter.ts` | phone `play/fun/minter/` |
 | Bets | `betting.ts` | `services/betting.ts` | phone `play/apps/Bets.svelte`; GM `gm/screens/Bets.svelte`; text `shared/betText.ts` |
-| Espionage memos | — | `services/espionage.ts` | GM `Espionage.svelte`; phone `play/apps/Messages*.svelte` |
+| Challenges (espionage memos), sub-GM offers | — | `services/espionage.ts` | GM `Espionage.svelte`; phone `play/apps/Challenges.svelte` |
 | Chat, wiretap, feed | — | `services/chat.ts`, `feed.ts` | phone `play/apps/Chat.svelte`, `Feed.svelte`; GM `Chats.svelte`; text `shared/feedText.ts` |
 | Join, rejoin, late join, devices | `lateJoin.ts` | `services/join.ts`, `players.ts`, `auth/` | phone `play/Join.svelte`; GM `Players.svelte`, `Devices.svelte`, `JoinQr.svelte` |
 | Night lifecycle, pause, end, finale | `endNight.ts` | `services/night.ts`, `finaleControl.ts`, `recap.ts`, `nightReport.ts` | GM `Dashboard.svelte`, `NightTimeline.svelte`; TV `tv/Finale.svelte` |
@@ -52,4 +53,5 @@ the **client** has three apps: `play/` (phones), `gm/` (GM console), `tv/` (disp
 | All player-facing words | `copy/en.json` (via `shared/copy.ts`) |
 | Simulation (balance targets) | `sim/src/` (`npm run sim -w @gn/sim`) |
 | Browser harnesses | `e2e/` (see `e2e/README.md`) |
+| Live-update safety (backups, outage → pause, build id) | server `safety.ts`, `db/backup.ts`, `tools/preflight.ts`, `main.ts` (start/stop); client `shared/UpdateGuard.svelte`, `shared/socket.ts`; `scripts/update.sh`; drill `e2e/update/` |
 | Engineering handoff (how it works now) | `docs/HANDOFF.md`; build history `docs/HISTORY.md` |

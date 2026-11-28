@@ -40,10 +40,13 @@ const FORBIDDEN = ['"drift"', '"causes"', '"fair"', '"target"', '"impulses"', '"
 const GM_ONLY = ['"gmOffset"', '"moodTerm"', '"ledger"', '"overrides"', '"baseline"'];
 const leakHits = new Map();
 const frames = { count: 0, bytes: 0 };
-function scan(role, payload) {
-  if (typeof payload !== 'string') return;
+function scan(role, raw) {
+  if (typeof raw !== 'string') return;
   frames.count++;
-  frames.bytes += payload.length;
+  frames.bytes += raw.length;
+  // A board game's points-to-win ("First to 10 points") is public; only the market's hidden "target" counts.
+  // Minter upgrades name the generator they boost ("target":"intern"); also public.
+  const payload = raw.replace(/"board":"[a-z]+","target":\d+/g, '').replace(/"target":"[a-z_]+"/g, '');
   const keys = role === 'gm' ? FORBIDDEN : [...FORBIDDEN, ...GM_ONLY];
   for (const k of keys)
     if (payload.includes(k)) {
@@ -173,6 +176,8 @@ const TYPES = ['holder', 'active trader', 'crown chaser', 'self-pumper', 'crypto
 const players = [];
 for (let i = 0; i < 10; i++) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  // Remember when an incoming call last covered the screen: at 60× a call can come and go inside one 4 s click wait.
+  await ctx.addInitScript(() => setInterval(() => { if (document.querySelector('.call')) window.__callAt = Date.now(); }, 150));
   const page = await ctx.newPage();
   watch(page, 'player', NAMES[i]);
   await page.goto(B + '/play');
@@ -210,7 +215,18 @@ await sleep(500);
 
 // ------------------------------------------------------------------ per-player UI helpers
 const withPhone = (p, fn) => {
-  const run = p.lock.then(fn).catch((e) => ISSUE('PHONE-UI', `${p.name}: ${String(e.message ?? e).split('\n')[0].slice(0, 200)}`));
+  const run = p.lock.then(fn).catch(async (e) => {
+    const msg = `${p.name}: ${String(e.message ?? e).split('\n')[0].slice(0, 200)}`;
+    // The pause lock, the end-of-night finale and an incoming call cover the phone by design; an action they cut off
+    // is expected (the call watcher answers the call next).
+    const st = pub()?.night?.status;
+    if (st === 'paused' || st === 'ended' || clk.status === 'ended') L(p.name, `action cut off by the ${st === 'paused' ? 'pause' : 'finale'} screen (expected)`);
+    else if (await p.page.evaluate(() => Date.now() - (window.__callAt ?? 0) < 6000).catch(() => false)) L(p.name, 'action cut off by an incoming call (expected)');
+    else {
+      ISSUE('PHONE-UI', msg);
+      await shot(p.page, `phone-ui-issue-${p.name}`).catch(() => {});
+    }
+  });
   p.lock = run;
   return run;
 };
@@ -408,14 +424,15 @@ async function watcher(p) {
           p.callShot = 1;
           if (p.i === 0) await shot(page, `phone-incoming-call-${p.name}`);
         }
+        const awards = /peer review/i.test(await call.innerText().catch(() => ''));
         const answer = R() < 0.85;
         await page.getByRole('button', { name: answer ? 'Answer' : 'Decline' }).click();
         if (!answer) {
-          L(p.name, 'declined the call');
-          p.declined = 1;
+          L(p.name, `declined the ${awards ? 'peer-review ' : ''}call`);
+          if (!awards) p.declined = 1;
           return;
         }
-        await castVote(p);
+        await (awards ? castAwards(p) : castVote(p));
         return;
       }
       if (p.declined && R() < 0.15 && pub()?.vote?.open) {
@@ -437,10 +454,34 @@ async function castVote(p) {
   const r = R();
   const target = r < 0.5 ? st[0].playerId : r < 0.75 ? p.id : pick(players).id;
   const name = NAMES[players.findIndex((q) => q.id === target)];
-  await page.locator('button.pick', { hasText: name }).first().click({ timeout: 4000 });
+  const btn = page.locator('button.pick', { hasText: name }).first();
+  // At 60× a poll is open only a few real seconds; closing first is the clock, not the app.
+  if (await btn.isDisabled({ timeout: 2000 }).catch(() => false)) {
+    L(p.name, 'poll closed before the pick (60× clock)');
+    return home(page);
+  }
+  await btn.click({ timeout: 4000 });
   await page.waitForTimeout(400);
   p.votes++;
   L(p.name, `voted for ${name}${target === p.id ? ' (self)' : ''}`);
+  await home(page);
+}
+/** The Q4 peer review: one pick per question, never yourself (the app has no button for that). */
+async function castAwards(p) {
+  const page = p.page;
+  const closed = async () => {
+    L(p.name, 'peer review closed before the picks (60× clock: it is open 5 real seconds)');
+    return home(page);
+  };
+  if (!(await page.locator('.picks').first().waitFor({ timeout: 4000 }).then(() => true).catch(() => false))) return closed();
+  const qs = await page.locator('.picks').count();
+  for (let i = 0; i < qs; i++) {
+    const picks = page.locator('.picks').nth(i).locator('button.pick:not([disabled])');
+    if (!(await picks.first().waitFor({ timeout: 4000 }).then(() => true).catch(() => false))) return closed();
+    await picks.nth(Math.floor(R() * (await picks.count()))).click({ timeout: 4000 });
+    await page.waitForTimeout(250);
+  }
+  L(p.name, `peer review: ${qs} picks`);
   await home(page);
 }
 async function readMessages(p) {

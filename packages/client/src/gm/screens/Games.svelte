@@ -155,7 +155,7 @@
 <section class="panel">
   <h2>Tonight's games</h2>
   <div class="scroll-x">
-    <table>
+    <table class="tonight">
       <thead><tr><th>Game</th><th>Status</th><th>Time</th><th>Length</th><th>Players</th><th></th></tr></thead>
       <tbody>
         {#each [...games].sort((a, b) => statusOrder[a.status] - statusOrder[b.status]) as g (g.id)}

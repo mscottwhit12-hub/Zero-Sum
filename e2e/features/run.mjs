@@ -66,7 +66,8 @@ try {
   const bb = await blk.boundingBox();
   const before = (await night(gm)).games.find((g) => g.id === early.id).plannedStart;
   const pxMin = await gp.evaluate(() => {
-    const a = [...document.querySelectorAll('.tick')].map((e) => e.getBoundingClientRect().left);
+    // Tick labels are centred on their time, so measure centres: label widths differ ("12:30 PM" vs "1:00 PM").
+    const a = [...document.querySelectorAll('.tick')].map((e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; });
     return a.length > 1 ? (a[1] - a[0]) / 30 : 2;
   });
   await gp.mouse.move(bb.x + 10, bb.y + bb.height / 2); await gp.mouse.down();
@@ -144,10 +145,11 @@ try {
   const wav = Buffer.alloc(2 * 1024 * 1024 + 44);
   wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(8000, 28); wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write('data', 36); wav.writeUInt32LE(wav.length - 44, 40);
   await gp.locator('input[type=file]').first().setInputFiles({ name: 'big.wav', mimeType: 'audio/wav', buffer: wav });
-  let sawBar = false;
-  const watch = (async () => { for (let i = 0; i < 40 && !sawBar; i++) { sawBar = (await gp.locator('.upbar').count()) > 0; await sleep(50); } })();
+  // A 2 MB upload to localhost can finish in a few ms, so watch for the bar inside the page rather than by polling.
+  await gp.evaluate(() => { window.__sawBar = false; new MutationObserver(() => { if (document.querySelector('.upbar')) window.__sawBar = true; }).observe(document.body, { childList: true, subtree: true }); });
   await gp.getByRole('button', { name: 'Upload', exact: true }).click();
-  await watch; await sleep(1500);
+  await sleep(2500);
+  const sawBar = await gp.evaluate(() => window.__sawBar);
   R.check(sawBar, 'upload', 'upload shows a progress bar');
   R.check(((await night(gm)).gm.sounds ?? []).some((x) => x.name === 'big'), 'upload', 'the upload completes');
 

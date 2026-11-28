@@ -42,8 +42,8 @@ A self-hosted LAN web app that wraps an in-person board/card game night.
   - a near-dead stock.
 - Quarterly polls ("who leads at quarter end?") arrive as an **incoming call**. They pay a small real bounty, and vote share **secretly** drifts stock prices.
 - Also: mood rounds, kingfall, espionage memos, re-roll tokens, achievements, notifications, the NFT Minter (fun only), seating, rulebook and sounds.
-- **Anonymous tips** (hint rewards) reveal hidden mechanics to players who earn them.
-- **Handicaps** (Master only, off by default) quietly help struggling players with anonymous gold gifts and tips.
+- **Anonymous tips** are written by a GM each time (sent straight to a player, or as a challenge reward). Nothing is automatic.
+- **Handicaps** (Master only, off by default) quietly help struggling players with anonymous gold gifts.
 - The night ends in a **market collapse**: trading closes, all holdings auto-sell, the TV plays a finale (crash → podium → recap), and phones unlock into a **Final Account Statement** with a PDF.
 
 **Theme and naming**
@@ -114,7 +114,7 @@ These are standing preferences. Violating them has caused friction before.
 
 Mirrors the project's Decisions Log. 1–17 come from Phases 0–8; 18–27 were added Oct 26–27.
 
-1. **Fair-price basis = earned gold only:** stake + results + adjustments (including handicap gifts) + bounties + achievements. Trading P&L and tip purchases are ignored for fair price.
+1. **Fair-price basis = earned gold only:** stake + results + adjustments (including handicap gifts) + bounties + achievements. Trading P&L is ignored for fair price.
 2. **Per-kind price bands**, each tunable: player 30–80, index 30–80, crypto 5–150, event 10–100, dead 1–40.
 3. **Night clock excludes paused time**; quarters shift with pauses. **End force-resolves the open quarter and pays its bounty before auto-sell.**
 4. **Late-joiner stake frozen at approval**, stored as a system adjustment (`kind = late_join`); never recomputed.
@@ -147,27 +147,22 @@ Mirrors the project's Decisions Log. 1–17 come from Phases 0–8; 18–27 were
     - Gentle mean-reverting wobble (`noiseFrac` 0.01, `noiseReversion` 0.1).
     - Derived from results every tick, so corrections recompute it.
 21. **Crypto downward trend** (hidden): `market.crypto.driftPerHour` −0.03, volatility unchanged, so holding all night loses. Swing trading should be the only way to win on it.
-22. **Hint rewards ("anonymous tips").** Tier = how secret or valuable the mechanic is (common / rarer / rarest). Full details in §6.
-    - **Sources:**
-      - game win and last place (≥15 min with 4+ players, or ≥30 min with 2–3; over 90 min → rarer; over 4 h → rarest);
-      - two correct quarter picks in a row (rarer);
-      - first Server Rack / Data Center / Orbital Array (common / rarer / rarest);
-      - memo reward type "Mechanic tip" (GM picks the tier);
-      - GM sends a tip (any GM);
-      - buy with gold (off by default);
-      - trade one re-roll token for a common tip (max once per 2 night-hours).
-    - **Draw:** no repeats inside a tier; then the next tier down; then repeats.
-    - **Never hinted:** Market Oracle's hidden gold, and the GM price offset.
+22. **Anonymous tips are GM-written only** (Nov 28; replaced the Oct 27 hint pool).
+    - Any GM writes a tip to one player (Notify › Send a tip → phone Messages › Inbox), up to 500 characters.
+    - A challenge's "Tip" reward is written when the challenge is sent, before it is accepted; the player reads it only if the challenge succeeds (Challenges › Intel).
+    - Gone: automatic tips (game results, quarter-pick streaks, the Minter), buying tips, the re-roll trade-in, tiers, the hint pool. Handicaps send no tips.
+    - A sub-GM's new or reassigned challenge is an **offer**: it waits for the Master's Approve / Decline (Espionage › From sub-GMs).
 23. **Handicaps** (Master GM only; players never learn they exist; Smash-Bros-style). Details in §6.
     - Auto handicap is a setting, **off by default**, toggled by the Master only.
     - Hourly auto levels: top 50% = 1, bottom 50% = 2–5.
     - Plus the Master's manual offset; the auto never removes a level the GM set.
-    - Help = about **30% as an anonymous gold "gift from another associate"** (counts toward rank) + 70% as tips. Gains at levels 2/3/4/5 ≈ 5/12/20/30% of a night's gold.
+    - Help = an anonymous gold "gift from another associate" (counts toward rank), the old 30% gift share only. The 70% tip share was dropped Nov 28 with nothing in its place, so help is about a third of the old 5/12/20/30% (levels 2/3/4/5).
     - Help already given stays. Shown in GM exports only. Nothing carries between nights.
 24. **The poll window must fit inside a quarter** (the server refuses otherwise).
 25. **Games without a result at End are cancelled** (they paid nothing anyway). The End confirmation says how many.
 26. **Errors are never shown as raw codes.** `copy.errors.<code>` + `errorText()` give every failure a sentence.
 27. **Double taps are harmless:** game start, result submit (same result) and memo answers (same answer) are idempotent.
+28. **Live updates mid-night** (Nov 28): update only with `scripts/update.sh` (backup → build → preflight on a copy of tonight's database → swap → health check → automatic rollback). Downtime never counts as night time (outage pause); screens reload into the new version only when nobody is typing. Details in README › Update.
 
 ### Rejected (spec §21, do not re-propose)
 - Fork an existing project · multiple apps · raw-score normalization · planned duration as a scoring input · ×100 display scaling · GM pre-creates players.
@@ -192,15 +187,15 @@ Mirrors the project's Decisions Log. 1–17 come from Phases 0–8; 18–27 were
 ## 4. Current state and what's next
 
 ### Now (Nov 28)
-- Everything up to the simplified sub-GM console is on `main`; build history is in **`docs/HISTORY.md`** (§4a–§4w, newest last).
+- Everything up to GM-written tips, sub-GM challenge offers and the live-update safety nets (§4x) is built; build history is in **`docs/HISTORY.md`** (§4a–§4x, newest last).
+- Nov 28 bug-hunt campaign (§12): 6 chaos-fuzz nights, every browser harness, 3 deep nights at 60×, 400 sim nights. Fixed: GM layout on narrow screens (laptop grid overflow, Tonight's games table, nav tab labels, row actions now sticky); the rest were test-harness fixes.
 - Bold items in the Project's QoL list are built and **waiting for the user's check on real devices**.
-- Every QoL item is built (tax / tax fraud dropped). Challenges app, Awards and the sub-GM console built (Nov 22–28).
 - Before editing: `docs/MAP.md` (where things are). After editing: `npm run check` (add `-- --e2e` for the browser set).
 
 ### Immediately next
-1. The user checks the bold QoL items, Challenges, Awards and the sub-GM console on phones, the GM laptop and the TV.
-2. Open: may sub-GMs send tips and gifts? (Master-only for now.)
-3. Waiting on the user: real achievement list, more tips (especially common), final brand/stock names.
+1. The user checks the bold QoL items, Challenges, Awards, the sub-GM console and GM-written tips on phones, the GM laptop and the TV.
+2. Sim at 20 players misses two balance targets (§11): comeback 4.3% (target 5–15%) and trader edge +15.4% (target +5–15%). Handicaps aren't in the sim, so the real comeback rate is higher. The user decides whether to retune.
+3. Waiting on the user: real achievement list, final brand/stock names.
 
 ---
 
@@ -223,7 +218,7 @@ Mirrors the project's Decisions Log. 1–17 come from Phases 0–8; 18–27 were
 
 ### Monorepo (npm workspaces)
 ```
-copy/en.json            all user-facing text (cheap reskin), incl. hints.* and errors.*
+copy/en.json            all user-facing text (cheap reskin), incl. errors.*
 assets/                 sample-library.json, house-rules.json, name-blocklist.txt
 docker/entrypoint.sh    chown /data,/media then drop to user `node` (setpriv)
 Dockerfile, docker-compose.yml, .dockerignore, README.md, LICENSE
@@ -300,7 +295,7 @@ All functions are pure; the server and sim both call them. 112 tests. `test/fixt
 
 **Event stocks**
 - The baseline decays toward a floor; each driver event bumps it (`bump` 8%).
-- SCIC is driven by re-roll **spends** (not re-roll trade-ins for tips); SHDW by espionage successes. Drivers are only hinted in copy.
+- SCIC is driven by re-roll **spends**; SHDW by espionage successes. Drivers are only hinted in copy.
 
 **Dead stock**
 - Sits near band min (`baselineFrac` 5%), with high trade impact (6%) and very weak reversion, so pumps persist and then bleed out.
@@ -346,26 +341,8 @@ A framework plus `DUMMY_ACHIEVEMENTS`:
 - `regular` (Committed Associate, 4 games played): skill, gold 2.
 - `oracle` (Market Oracle, 2 correct quarter picks): vote-based, **hidden** gold 1. It's presented as cosmetic; its gold is folded into totals and never itemized.
 
-### Hints (`hints.ts`)
-**Pool v1** (`HINT_POOL`; text in `copy.hints.<id>`; numbers come from live settings via `hintVars`):
-
-| Tier | Id | Hint |
-|---|---|---|
-| Common | `trade_impact` | Every buy pushes the price up a little; every sale pushes it down. |
-| Rarer | `index_dip` | The index flinches when a game begins and gets it back when the game ends. |
-| Rarer | `scic_driver` | Second Chance Insurance does well when people buy second chances. |
-| Rarer | `shdw_driver` | Shadow Logistics profits when an operation succeeds. |
-| Rarer | `event_decay` | Event stocks bleed slowly whenever nothing is happening. |
-| Rarer | `dead_memory` | DEAD moves hard when bought, and it's slow to forget. |
-| Rarer | `coin_leak` | COIN is chaos with a slow leak. Holding it for long rarely pays. |
-| Rarer | `mood` | How you seem to be feeling shows up in your stock, and the effect fades with time. (It says "seem", not "say": the GM enters mood.) |
-| Rarest | `kingfall` | If a game leader holds the crown for `{holdMinutes}` minutes and is then overthrown, COIN jumps on the next update. |
-| Rarest | `index_scale` | Bigger games make the index grow faster, and make it flinch harder at the start. |
-
-**Functions**
-- `drawHint(tier, seen, pick)`: an unseen tip from the tier; else unseen from the next tier down; else a repeat.
-- `gameHintTier(players, hours)`: see decision 22. Returns null if the game isn't eligible.
-- `MINTER_HINT_TIERS`: `rack`→common, `datacenter`→rarer, `orbital`→rarest.
+### Tips (server `services/hints.ts`)
+No engine part since Nov 28: every tip is text a GM wrote. `gmSendHint` (any GM), challenge reward `{ type: 'hint', text }` granted on success, `hint_grant.text` (migration 30). Players see `{ id, text, createdAt, read }`; GMs see the log with who sent it.
 
 ### Handicaps (`handicap.ts`)
 - **`autoLevels(players)`:** a composite of 40% net-worth rank percentile, 35% average normalised placement, and 25% trajectory against the table's average growth since the last check.
@@ -373,9 +350,8 @@ A framework plus `DUMMY_ACHIEVEMENTS`:
   - The others get `2 + round(3 × (median − score) / max(median − min, 0.15))`; a tight pack gets small levels.
   - Idle in the interval → −`idlePenaltyLevels` (min 2).
 - **`effectiveLevel(auto, offset)`** clamps to 1–5.
-- **`intervalHelpH(level, projectedH, nightMinutes)`** = gain × projection × interval / night length, split `goldShare` 0.3 gift / 0.7 hint credit.
+- **`intervalHelpH(level, projectedH, nightMinutes)`** = gain × projection × interval / night length × `goldShare` 0.3, all as a gift (`{ giftH }`).
 - **`projectNightGoldH`** = stake + (earned − stake) × night / max(elapsed, 30 min).
-- **`spendHintCredit`** buys the best affordable tier repeatedly (tip values 2/4/8 gold, `hints.value`; these values were assumed and the user agreed they can be).
 
 ### Minter (`minter.ts`)
 Fun only, **zero link to gold**. Tiers (placeholder numbers):
@@ -392,7 +368,6 @@ Fun only, **zero link to gold**. Tiers (placeholder numbers):
 - Costs grow ×1.15 per tier owned. Taps are clamped to 15/s and idle accrual to 600 s.
 - While paused, taps and passive minting ×`minter.pauseMultiplier` 2.
 - The server is authoritative: `applyMinterSync(prev, {taps, buys}, elapsedSec, {paused, mult})`.
-- The first rack / data center / orbital pays a tip.
 
 ### All settings and defaults (`settings.ts`)
 `resolveSettings(overrides)` deep-merges overrides. `validateSettings` returns issues and never throws; the server also guards against malformed shapes.
@@ -425,13 +400,7 @@ Fun only, **zero link to gold**. Tiers (placeholder numbers):
 - finale: collapseSeconds 10, podiumStepSeconds 5, recapSlideSeconds 8
 - minter: pauseMultiplier 2, tvCrawlMinutes 10
 
-**hints**
-- enabled true
-- games {win true, lastPlace true, minMinutesLarge 15, minMinutesSmall 30, rarerMinutes 90, rarestMinutes 240}
-- streak true, minter true
-- buy {enabled **false**, priceCommon 5, priceRarer 10, priceRarest 20}
-- rerollTradeIn {enabled true, cooldownMinutes 120}
-- value {common 2, rarer 4, rarest 8}
+**hints**: removed Nov 28 (tips are GM-written; old saved overrides for it are ignored).
 
 **handicap**
 - autoEnabled **false**, intervalMinutes 60, gainByLevel [0, 0.05, 0.12, 0.2, 0.3], goldShare 0.3, idlePenaltyLevels 1
@@ -530,7 +499,7 @@ Migrations run in order:
 | `votes.ts` | Round lifecycle, ballots, bounty, streak tips, vote views (no tallies/drift) |
 | `field.ts` | Mood readings, re-roll log, notifications, GM offsets |
 | `espionage.ts` | Create/reassign (rejected memos only)/read/respond (same answer twice = no-op)/resolve, delayed TV reveal, peek, rewards incl. `hint` |
-| `hints.ts` | Tip grants (idempotent per source+ref, deterministic draw), sources (results, streak, minter, memo), buy, re-roll trade-in, GM send, player/GM views |
+| `hints.ts` | GM-written tips: send (any GM), challenge-reward grant, player/GM views |
 | `handicap.ts` | Hourly evaluation, team averaging, gifts (adjustment `gift`) + tip credit, manual offsets (Master), correction re-evaluation, GM view + log, player gift list |
 | `achievements.ts` | `awardAchievements` (after each result, quarter resolution and End) |
 | `rules.ts` | Rulebook CRUD (http/https links only), house-rules seed |
@@ -630,11 +599,11 @@ Entries: `index.html` (landing), `play.html`, `gm.html`, `display.html`. Aliases
 Top-level keys:
 - securities, achievements, brand, feed, status, modes, landing, trade_errors, minter, tv (banners, recap, finale…), gm (prompts)
 - phone (apps, call, vote, memo, rewards incl. `hint`, statement, tip line `tip_*`, `gift_*`, `photo_failed`, `left_notice`, …)
-- **lead** (crown modes), **hints** (tip texts), **errors** (a sentence per server error code + `generic` / `network`)
+- **lead** (crown modes), **errors** (a sentence per server error code + `generic` / `network`)
 
 **Rules**
 - The server reads the brand and achievement names for the PDF.
-- Copy **never states hidden mechanics**; event-stock blurbs only hint. Tips are the one place mechanics are revealed, and only to the player who earned them.
+- Copy **never states hidden mechanics**; event-stock blurbs only hint. Tips are the one place mechanics may be revealed, and only by what a GM chooses to write.
 - **Player-facing copy never says "handicap" or "pity".** Gifts are "from another associate, who asked to stay anonymous"; tips are "Anonymous tip".
 - House rules (`assets/house-rules.json`) were written to reveal nothing hidden; a test checks for words like drift, hidden, kingfall, mood, secretly.
 
@@ -676,7 +645,7 @@ Top-level keys:
   - Worst: self-pumper about −22, contrarian about −10, momentum chaser about −7.5.
   - These are flagged as "possible exploits" (>15% ahead); the user chose to keep the crown edge (decision 10).
 
-**⚠ Not re-run since Oct 27.** The linear payout curve, index growth, crypto drift and handicaps all shift the economy. Hints and handicaps aren't modelled in the sim at all. The numbers above describe the old economy.
+**Nov 28 re-run (400 runs, recommended set, current economy):** 12 players 9/9 (T1 14%, T4 8.8%, T6 +13.6%). 20 players 7/9: T4 bottom-quartile comeback 4.3% (target 5–15%) and T6 active traders vs inactive +15.4% (target +5–15%). Tips and handicaps still aren't modelled, so real nights get more comeback help than the sim shows.
 
 **Gaps:** the sim tracks gold by source and has an example-night narrator, but **no per-trade trace** (the user asked; it doesn't exist, and they said not to build it).
 
@@ -705,6 +674,10 @@ Top-level keys:
     - index +14.5%, crypto down, statements/PDFs correct;
     - 103 MB of state JSON in total, down from 434 MB before the deltas.
 
+- **`e2e/fuzz/run.mjs`:** chaos night (API + sockets, no browser). A Master, a sub-GM and 10 players fire random, often junk, calls all night, with a graceful restart and a kill -9 mid-night. Fails on any 5xx, server error, hidden field reaching a player / TV / sub-GM, negative cash, price outside its band, clock going backwards, data lost across a restart, or a broken end of night. `SEED=n`.
+- **`e2e/sweep/run.mjs`:** layout sweep. Every GM screen (Master laptop + phone, sub-GM), phone app and TV view at several widths; flags sideways scroll, controls off screen, overlaps and cut-off nav labels.
+- **Nov 28 campaign:** fuzz seeds 11–16 (≈168k calls, 12 restarts, 0 5xx, 0 bugs); `--e2e all` twice; 3 deep nights (0 leaks after the scanner fix, 0 server errors); sim 400 runs. Real bugs found: GM narrow-screen layout only (fixed).
+
 **Other evidence**
 - **Sync check (ad hoc):** a client connected for 45 s at 60× (126 ticks, trades, a game, scores, a message, a pause) merged into exactly the same state as a fresh snapshot (TV and GM). Updates averaged 1.4 KB vs 11.8 KB full, before compression. `permessage-deflate` is negotiated.
 - **Discouraging-moment analysis** of the first test night was done by hand from its export (§14).
@@ -712,7 +685,7 @@ Top-level keys:
 **Not verified**
 - Physical phones (vibration, call screen, iOS Safari, real Wi-Fi), real TV audio.
 - The Docker build inside the sandbox (Docker Hub is blocked there; the user's server builds it fine).
-- The headless sim after Oct 27 (§11).
+- Tips and handicaps in the headless sim (§11; not modelled).
 
 ---
 

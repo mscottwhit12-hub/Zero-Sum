@@ -57,13 +57,25 @@ To back up, stop the container (or just copy while it's idle) and copy `./data`.
 
 ## Update
 
+Safe at any time, even in the middle of a live night:
+
 ```sh
 cd zero-sum
-git pull
-docker compose up -d --build
+./scripts/update.sh            # newest version from GitHub
+./scripts/update.sh --rollback # back to the version before the last update
+./scripts/update.sh --status   # what's running, newest database copies
 ```
 
-Database changes are applied automatically on start. Your data stays in `./data`.
+It copies the database first, builds the new version while the old one keeps serving, tries the new version on a
+copy of tonight's data, swaps in a few seconds, and puts the old version back by itself if the new one doesn't answer.
+During the swap the screens say the system is updating; the night clock skips the gap; phones, the TV and GM screens
+reload into the new version by themselves once nobody is typing.
+
+The first time (before `update.sh` exists on your server): `git pull && ./scripts/update.sh`.
+The old way still works too: `git pull && docker compose up -d --build`.
+
+Database copies are kept in `./data/backups` (on every start, before any database change, every 5 minutes of a running
+night, on shutdown and before every update; the oldest are removed automatically).
 
 ## Settings
 

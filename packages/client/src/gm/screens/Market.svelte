@@ -106,7 +106,7 @@
                 {/if}
               {/if}
             </td>
-            <td>
+            <td class="actions">
               {#if m.halted}
                 <span class="small bad">Halted</span> <button onclick={() => relist(m)}>Relist</button>
               {:else}

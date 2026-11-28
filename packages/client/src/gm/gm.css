@@ -510,6 +510,49 @@ th {
     align-self: center;
     white-space: nowrap;
   }
+  /* Games › Tonight's games: name | status, clock | length, players, then the buttons (Result never off screen) */
+  .tonight thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .tonight tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.2rem 0.6rem;
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .tonight td {
+    display: block;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .tonight td:nth-child(5),
+  .tonight td.actions {
+    grid-column: 1 / -1;
+  }
+  .tonight td.actions .row {
+    justify-content: flex-start !important;
+  }
+  .scroll-x .tonight td.actions {
+    position: static;
+    background: none;
+    box-shadow: none;
+  }
+}
+
+/* narrow screens: in a table that scrolls sideways, each row's buttons stay in view at the right edge */
+@media (max-width: 900px) {
+  .scroll-x td.actions {
+    position: sticky;
+    right: 0;
+    background: var(--pb, var(--panel));
+    box-shadow: -10px 0 10px -10px rgb(0 0 0 / 0.3);
+  }
 }
 
 /* ---------- tags / badges ---------- */

@@ -266,7 +266,8 @@
   }
   .shell.laptop {
     display: grid;
-    grid-template-columns: 190px 1fr;
+    /* minmax(0, …): a wide child (the schedule timeline, a table) scrolls inside its card instead of widening the page */
+    grid-template-columns: 190px minmax(0, 1fr);
     grid-template-rows: auto 1fr;
     min-height: 100vh;
   }
@@ -374,8 +375,9 @@
     bottom: 0;
     left: 0;
     right: 0;
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    /* flex, not equal columns: spare room goes evenly to every tab, so a long label ("Dashboard", "Challenges", a
+       board's name) gets the width it needs and only truly cramped bars fall back to "…" */
+    display: flex;
     background: color-mix(in srgb, var(--panel) 96%, transparent);
     border-top: 1px solid var(--line);
     box-shadow: inset 0 1px 0 var(--ring);
@@ -384,6 +386,7 @@
     padding-bottom: max(0.25rem, env(safe-area-inset-bottom, 0px));
   }
   .bottom button {
+    flex: 1 1 auto;
     min-height: 48px;
     min-width: 0;
     border-color: transparent;
@@ -400,7 +403,7 @@
   .bottom button.on {
     color: var(--accent-ink);
   }
-  /* sub-GM bar: five named tabs, sized so "Challenges" fits whole at 360px */
+  /* sub-GM bar: Desk · Games · Mood · Challenges · Chats */
   .bottom.sub button {
     font-size: clamp(0.72rem, 3.2vw, 0.85rem);
   }

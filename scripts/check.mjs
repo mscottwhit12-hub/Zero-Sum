@@ -29,6 +29,8 @@ const HARNESSES = {
   awards: 'e2e/awards/run.mjs',
   subgm: 'e2e/subgm/run.mjs',
   update: 'e2e/update/run.mjs',
+  sweep: 'e2e/sweep/run.mjs',
+  fuzz: 'e2e/fuzz/run.mjs',
   seating: 'e2e/seating/run.mjs',
   seats: 'e2e/seating/seats.mjs',
   features: 'e2e/features/run.mjs',
@@ -70,7 +72,6 @@ const KNOWN = [
   ['r05', 'Start button disabled while paused'], // timing; it is disabled
   ['r06', 'paused laptop shows the PIN lock without refreshing'], // text check misses the PIN placeholder; it does lock
   ['r09', 'junk settings {"market":null} → 200'], // null resets a settings section by design
-  ['r10', 'hourly handicap check ran under load'], // a test server restarted at 60× resets its clock
 ];
 
 const argv = process.argv.slice(2);

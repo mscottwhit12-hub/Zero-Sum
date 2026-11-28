@@ -51,7 +51,8 @@ for r in e2e/rounds/r*.mjs; do NODE_PATH=$(npm root -g) node $r; done   # all te
 **Known false positives** (checked by hand; not app bugs; `npm run check` shows them as "known" and doesn't fail on them, list in `scripts/check.mjs` `KNOWN`): r03 "selling locked…" and "past the invest cap" (the app
 correctly answers "one trade per tick" / "not enough gold"); r05 "Start disabled while paused" (timing; it is disabled);
 r06 "paused laptop shows the PIN lock" (text check misses the PIN placeholder; it does lock); r09 `{"market":null}` → 200
-(null resets a settings section by design); r10 "hourly handicap check" (a test server restarted at 60× resets its clock).
+(null resets a settings section by design). (r10 "hourly handicap check" is no longer one: since Nov 28 a restarted test
+server keeps its 60× clock via `ZS_TIME_ANCHOR`.)
 
 ## Simulated game night at 60× (`night/`)
 10 phones, 1 GM switching between laptop and phone, the TV; 2× 4-player Catan, then 6-player Risk alongside more Catan.
@@ -64,6 +65,27 @@ NODE_PATH=$(npm root -g) node e2e/night/run.mjs e2e/.out/night test-data/packs/c
 ```
 Writes `result.json` (plan, results, issues, console errors, hidden-field leak scan of every frame, latency, final state,
 the GM night export, statements), `events.log` and `shots/`. `SEED=` changes the night. Never point it at a real night's data.
+
+## Live updates (`update/`)
+- `update/run.mjs` (in the quick set): a mid-night restart into a rebuilt client, as the screens see it: "updating"
+  cover, idle screens reload by themselves, typists keep their text and get an "Update ready" button, the phone
+  reopens its app, the clock skips the downtime, nothing lost; then a kill -9 with the same build (no reloads).
+- `update/drill.sh` (Docker; not in `--e2e all`): `scripts/update.sh` for real against a live night: good update,
+  broken build, bad migration (preflight), crash on start (automatic rollback), `--rollback`, kill -9, `--status`.
+  This sandbox has no Docker Hub, so it builds `Dockerfile.drill` from a local base image `gn-drill-base:1`.
+
+## Chaos night (`fuzz/`)
+`SEED=7 MINUTES=11 SCALE=30 node fuzz/run.mjs`: a Master, a sub-GM and 10 players fire random (often junk) API calls
+for a whole night at test speed, with a graceful restart and a kill -9 in the middle. Fails on any 5xx, server error,
+hidden field reaching a player / the TV / a sub-GM, negative cash, a price outside its band, the night clock going
+backwards, anything lost across a restart, or a broken end of night (statements, PDFs, cards, package). Prints the
+refusal reasons so silly-but-valid refusals can be told from real ones.
+
+## Visual sweep (`sweep/`)
+A busy night, then every GM screen (Master laptop layout 768/1280 and phone layout 360/430, sub-GM 360/390/1280), every
+phone app (360/430) and the TV (1280/1920): no sideways scroll, nothing past the right edge, no cut-off button, label
+or bottom-bar tab text, floor-plan audit. Screenshots in `.out/out/sweep/shots`. `ACCEPTED` in the script lists the one
+by-design exception (the Market price-offset input on a phone needs a sideways swipe of the table).
 
 ## Last runs
 - Nov 1 (TV theme v7): `seating/run.mjs` 21/21, `seating/seats.mjs` 13/13, `features/run.mjs` 22/22, all with 0 console and server errors. Client svelte-check 0 errors (3 known warnings); `npm test --workspaces` 438 + 136 + 128 + 4.
@@ -83,3 +105,4 @@ the GM night export, statements), `events.log` and `shots/`. `SEED=` changes the
 - Nov 6 (`npm run check -- --e2e all`, every harness but the 60× night): 30 harnesses, 0 real bugs, 0 page errors, 0 server errors; 6 known false positives (r03 ×2, r05, r06, r09, r10). Fixed 3 outdated checks (swipe short drag slow, oct29 Risk battle text, r09 opens Advanced). Tests: client 831, engine 145, server 194, 4.
 - Nov 27 (challenges + awards; `npm run check -- --e2e all`): 32 harnesses incl. new `challenges` 26/26 and `awards` 20/20, 0 real bugs, 0 page errors, 0 server errors; 6 known false positives. Tests: client 831, engine 145, server 198, sim 4.
 - Nov 28 (sub-GM console): `npm run check -- --e2e all`: 37 harnesses, 0 real bugs (known false positives only), `subgm/run.mjs` 18/18; r06 check updated for the Desk redirect. Tests: client 831, engine 145, server 199, sim 4.
+- Nov 28 (bug-hunt campaign, GM-written tips + safety nets): `fuzz/run.mjs` seeds 11–16, ≈168k calls, 12 restarts, 0 5xx, 0 bugs; every harness twice (`sweep` 129/129 after the GM narrow-screen fixes, r10 13/13); 3 deep nights at 60×, 0 leaks, 0 server errors; sim 400 runs (12p 9/9, 20p 7/9). Harness fixes: r10 wallet race, deep-night scanner + overlay handling, features upload bar, timeline drag tick measurement. Tests: client 831, engine 142, server 203, sim 4.
