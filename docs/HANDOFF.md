@@ -191,15 +191,15 @@ Mirrors the project's Decisions Log. 1–17 come from Phases 0–8; 18–27 were
 
 ## 4. Current state and what's next
 
-### Now (Nov 27)
-- Everything up to the table props, table colour, drag-to-turn and the mood rework is on `main` and on the user's server; build history is in **`docs/HISTORY.md`** (§4a–§4v, newest last).
+### Now (Nov 28)
+- Everything up to the simplified sub-GM console is on `main`; build history is in **`docs/HISTORY.md`** (§4a–§4w, newest last).
 - Bold items in the Project's QoL list are built and **waiting for the user's check on real devices**.
-- Every QoL item is built (tax / tax fraud dropped). Awards built (Nov 27). Next: **simplified sub-GM console** (mockup approved Nov 27).
+- Every QoL item is built (tax / tax fraud dropped). Challenges app, Awards and the sub-GM console built (Nov 22–28).
 - Before editing: `docs/MAP.md` (where things are). After editing: `npm run check` (add `-- --e2e` for the browser set).
 
 ### Immediately next
-1. The user checks the bold QoL items on phones, the GM laptop and the TV.
-2. Design talks (questions first, one at a time) for the challenges app, then tax / tax fraud.
+1. The user checks the bold QoL items, Challenges, Awards and the sub-GM console on phones, the GM laptop and the TV.
+2. Open: may sub-GMs send tips and gifts? (Master-only for now.)
 3. Waiting on the user: real achievement list, more tips (especially common), final brand/stock names.
 
 ---
