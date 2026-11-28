@@ -144,6 +144,7 @@
       'music:pos': (d) => window.dispatchEvent(new CustomEvent('gn:music-pos', { detail: d })),
       'board:claims': (d) => window.dispatchEvent(new CustomEvent('gn:board-claims', { detail: d })),
       'chat:message': () => window.dispatchEvent(new Event('gn:gm-chat')),
+      'chat:reaction': () => window.dispatchEvent(new Event('gn:gm-chat')),
       'chat:thread': () => window.dispatchEvent(new Event('gn:gm-chat')),
       'gm:device_pause': async () => {
         const me = await get<{ gm: WhoAmI }>('/api/gm/me').catch(() => null);

@@ -44,6 +44,7 @@ const HARNESSES = {
   music: 'e2e/features/music.mjs',
   nozoom: 'e2e/features/nozoom.mjs',
   photos: 'e2e/features/photos.mjs',
+  reactions: 'e2e/features/reactions.mjs',
   risk: 'e2e/boards/run.mjs',
   catan: 'e2e/boards/catan.mjs',
   clue: 'e2e/boards/clue.mjs',
@@ -64,7 +65,7 @@ const HARNESSES = {
   r10: 'e2e/rounds/r10-load.mjs',
   r11: 'e2e/rounds/r11-account-switch.mjs',
 };
-const QUICK = ['tables', 'challenges', 'awards', 'subgm', 'update', 'seating', 'seats', 'features', 'swipe', 'bets', 'music', 'nozoom', 'photos'];
+const QUICK = ['tables', 'challenges', 'awards', 'subgm', 'update', 'seating', 'seats', 'features', 'swipe', 'bets', 'music', 'nozoom', 'photos', 'reactions'];
 /**
  * Known false positives (checked by hand, not app bugs; see e2e/README.md): shown as "known", don't fail the check.
  * Each is [harness, text in the BUG line].

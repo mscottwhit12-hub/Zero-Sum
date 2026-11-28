@@ -1,11 +1,13 @@
 /**
  * Player chat: one-to-one and group threads for game talk. Every message is kept with its time (GMs can read all of
  * it, and it's in the night export). Members get a live `chat:message` push; nothing reaches the feed or the TV.
+ * Members can react to a message with one of the usual texting reactions (one each; again = remove; `chat:reaction`).
  *
  * Wiretap (espionage memo reward, GM picks the version): one random message from a chat the holder isn't in, either
  * from any chat that night (`any`) or between two players the holder picks (`pair`). The players whose message was
  * read are never told.
  */
+import { CHAT_REACTIONS } from '@gn/engine';
 import { j } from '../db';
 import { bad, conflict, notFound, type Ctx } from '../context';
 import { audit } from './audit';
@@ -20,6 +22,12 @@ export interface ChatMessage {
   playerId: number;
   text: string;
   createdAt: number;
+  /** Reactions, grouped by emoji, in the usual order (only on messages read from a thread). */
+  reactions?: ChatReactionGroup[];
+}
+export interface ChatReactionGroup {
+  emoji: string;
+  playerIds: number[];
 }
 export interface ChatThreadView {
   id: number;
@@ -123,7 +131,37 @@ function page(ctx: Ctx, threadId: number, before?: unknown): ChatMessage[] {
   const rows = (Number.isInteger(b) && b > 0
     ? ctx.db.prepare('SELECT * FROM chat_message WHERE thread_id = ? AND id < ? ORDER BY id DESC LIMIT 100').all(threadId, b)
     : ctx.db.prepare('SELECT * FROM chat_message WHERE thread_id = ? ORDER BY id DESC LIMIT 100').all(threadId)) as MsgRow[];
-  return rows.reverse().map(toMsg);
+  return withReactions(ctx, rows.reverse().map(toMsg));
+}
+
+/** Adds each message's reactions, grouped by emoji in the usual order. */
+function withReactions(ctx: Ctx, msgs: ChatMessage[]): ChatMessage[] {
+  if (!msgs.length) return msgs;
+  const rows = ctx.db
+    .prepare(`SELECT message_id, player_id, emoji FROM chat_reaction WHERE message_id IN (${msgs.map(() => '?').join(',')}) ORDER BY created_at, player_id`)
+    .all(...msgs.map((m) => m.id)) as { message_id: number; player_id: number; emoji: string }[];
+  const by = new Map<number, typeof rows>();
+  for (const r of rows) (by.get(r.message_id) ?? by.set(r.message_id, []).get(r.message_id)!).push(r);
+  return msgs.map((m) => ({ ...m, reactions: groupReactions(by.get(m.id) ?? []) }));
+}
+function groupReactions(rows: { player_id: number; emoji: string }[]): ChatReactionGroup[] {
+  return CHAT_REACTIONS.map((emoji) => ({ emoji, playerIds: rows.filter((r) => r.emoji === emoji).map((r) => r.player_id) })).filter((g) => g.playerIds.length);
+}
+
+/** React to a message in one of your chats (`emoji` null = take your reaction back). One reaction per person. */
+export function reactChat(ctx: Ctx, player: PlayerRow, threadId: number, messageId: number, emoji: unknown) {
+  liveNight(ctx, player.night_id);
+  const t = threadFor(ctx, player, threadId);
+  if (!ctx.db.prepare('SELECT 1 FROM chat_message WHERE id = ? AND thread_id = ?').get(messageId, t.id)) throw notFound('message_not_found');
+  if (emoji === null || emoji === '') ctx.db.prepare('DELETE FROM chat_reaction WHERE message_id = ? AND player_id = ?').run(messageId, player.id);
+  else if (typeof emoji === 'string' && (CHAT_REACTIONS as readonly string[]).includes(emoji))
+    ctx.db.prepare('INSERT OR REPLACE INTO chat_reaction (message_id, player_id, emoji, created_at) VALUES (?,?,?,?)').run(messageId, player.id, emoji, ctx.now());
+  else throw bad('bad_reaction', 'Pick one of the reactions.');
+  const reactions = groupReactions(ctx.db.prepare('SELECT player_id, emoji FROM chat_reaction WHERE message_id = ? ORDER BY created_at, player_id').all(messageId) as { player_id: number; emoji: string }[]);
+  const ev = { threadId: t.id, messageId, reactions };
+  for (const p of membersOf(ctx, t.id)) ctx.bus.player(p, 'chat:reaction', ev);
+  ctx.bus.gm('chat:reaction', ev);
+  return ev;
 }
 
 /** Sends a message. `clientId` makes a double tap / retry send it once. */
@@ -179,7 +217,7 @@ export function chatExport(ctx: Ctx, nightId: number) {
     created_by: number | null;
     created_at: number;
   }[]).map((t) => ({ id: t.id, kind: t.kind, name: t.name, createdBy: t.created_by, createdAt: t.created_at, members: membersOf(ctx, t.id) }));
-  const messages = (ctx.db.prepare('SELECT * FROM chat_message WHERE night_id = ? ORDER BY id').all(nightId) as MsgRow[]).map(toMsg);
+  const messages = withReactions(ctx, (ctx.db.prepare('SELECT * FROM chat_message WHERE night_id = ? ORDER BY id').all(nightId) as MsgRow[]).map(toMsg));
   return { threads, messages };
 }
 

@@ -27,3 +27,4 @@ export * from './betting';
 export * from './props';
 export * from './awards';
 export * from './sfx';
+export * from './chat';

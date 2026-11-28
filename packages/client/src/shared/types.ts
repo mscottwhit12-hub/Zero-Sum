@@ -362,6 +362,8 @@ export interface ChatMessage {
   playerId: number;
   text: string;
   createdAt: number;
+  /** Reactions grouped by emoji (who reacted with each). */
+  reactions?: { emoji: string; playerIds: number[] }[];
 }
 export interface ChatThread {
   id: number;

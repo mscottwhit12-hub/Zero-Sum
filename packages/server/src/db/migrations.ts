@@ -692,4 +692,13 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE night ADD COLUMN alive_at INTEGER;
   ALTER TABLE night_pause ADD COLUMN reason TEXT;
   `,
+  /* 31 — chat reactions (one per person per message). */ `
+  CREATE TABLE chat_reaction (
+    message_id INTEGER NOT NULL REFERENCES chat_message(id),
+    player_id INTEGER NOT NULL REFERENCES player(id),
+    emoji TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (message_id, player_id)
+  );
+  `,
 ];

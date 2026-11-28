@@ -53,7 +53,7 @@
       <table>
         <tbody>
           {#each messages as m (m.id)}
-            <tr><td class="mono small muted">{time(m.createdAt)}</td><td><strong>{name(m.playerId)}</strong></td><td>{m.text}</td></tr>
+            <tr><td class="mono small muted">{time(m.createdAt)}</td><td><strong>{name(m.playerId)}</strong></td><td>{m.text}{#if m.reactions?.length}<span class="rx small muted">{#each m.reactions as g (g.emoji)}<span title={g.playerIds.map(name).join(', ')}>{g.emoji} {g.playerIds.map(name).join(', ')}</span>{/each}</span>{/if}</td></tr>
           {:else}
             <tr><td class="muted">No messages yet.</td></tr>
           {/each}
@@ -81,5 +81,11 @@
   }
   .row-btn span span {
     display: block;
+  }
+  .rx {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.8rem;
+    margin-top: 0.15rem;
   }
 </style>

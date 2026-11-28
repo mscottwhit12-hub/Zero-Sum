@@ -222,6 +222,7 @@
         route();
       },
       'chat:message': (d) => window.dispatchEvent(new CustomEvent('gn:chat', { detail: d })),
+      'chat:reaction': (d) => window.dispatchEvent(new CustomEvent('gn:chat-reaction', { detail: d })),
       'vote:bounty': (d) => toast(t('phone.vote_bounty', { gold: signedGold((d as { goldH: number }).goldH) })),
       'espionage:notyet': () => toast(t('phone.espionage_not_yet')),
       'espionage:result': (d) => toast((d as { success: boolean }).success ? t('phone.espionage_success') : t('phone.espionage_fail'), (d as { success: boolean }).success ? 'ok' : 'error'),

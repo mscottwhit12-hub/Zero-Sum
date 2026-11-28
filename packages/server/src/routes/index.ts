@@ -17,7 +17,7 @@ import { haltSecurity, logReroll, recordMood, relistSecurity, sendNotification, 
 import { createRule, deleteRule, listRules, updateRule } from '../services/rules';
 import { addProp, assignSeat, clearSeats, createTable, deleteProp, deleteTable, updateProp, updateTable } from '../services/seating';
 import { createClaim, decideClaim, getBoard, saveBoard, setBoardSettings } from '../services/boards';
-import { chatMessages, gmChatMessages, gmChats, markChatRead, myChats, sendChat, startChat, useWiretap } from '../services/chat';
+import { chatMessages, gmChatMessages, gmChats, markChatRead, myChats, reactChat, sendChat, startChat, useWiretap } from '../services/chat';
 import { musicAction, setAudioSettings } from '../services/music';
 import { AMBIENT_MAX_MB, deleteSound, listSounds, parseRange, playSound, soundFileMime, updateSound, uploadSound, uploadSoundStream } from '../services/sounds';
 import { PACK_MAX_MB, importSoundPack } from '../services/soundPack';
@@ -364,6 +364,7 @@ export function registerPlayerRoutes(app: FastifyInstance, ctx: Ctx) {
   app.get<Id & { Querystring: { before?: string } }>('/api/me/chats/:id', async (req) => chatMessages(ctx, device(req), Number(req.params.id), req.query.before));
   app.post<Id>('/api/me/chats/:id/messages', async (req) => ({ message: sendChat(ctx, device(req), Number(req.params.id), b(req.body)) }));
   app.post<Id>('/api/me/chats/:id/read', async (req) => markChatRead(ctx, device(req), Number(req.params.id), b(req.body).upTo));
+  app.post<{ Params: { id: string; msg: string } }>('/api/me/chats/:id/messages/:msg/react', async (req) => reactChat(ctx, device(req), Number(req.params.id), Number(req.params.msg), b(req.body).emoji));
   app.post<Id>('/api/me/challenges/:id/wiretap', async (req) => useWiretap(ctx, device(req), Number(req.params.id), b(req.body)));
   app.get('/api/gm/chats', async (req) => {
     requireGm(ctx, req);

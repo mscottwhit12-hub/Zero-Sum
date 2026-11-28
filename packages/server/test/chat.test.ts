@@ -56,6 +56,35 @@ describe('player chat', () => {
   });
 });
 
+describe('chat reactions', () => {
+  it('members react (one each, change, take back); the usual set only; members and GMs hear about it; unread and feed untouched', async () => {
+    const t = await makeApp();
+    const { gm, devices } = await liveNight(t, 3);
+    const [a, b, c] = devices as [{ id: number; token: string }, { id: number; token: string }, { id: number; token: string }];
+    const dm = (await as(t, a.token, 'POST', '/api/me/chats', { members: [b.id] })).json().chat;
+    const m = (await as(t, a.token, 'POST', `/api/me/chats/${dm.id}/messages`, { text: 'sell BEN' })).json().message;
+    const rec = recordingBus();
+    t.ctx.bus = rec.bus;
+    const react = (tok: string, emoji: unknown, msg = m.id) => as(t, tok, 'POST', `/api/me/chats/${dm.id}/messages/${msg}/react`, { emoji });
+    expect((await react(b.token, '😂')).json()).toMatchObject({ messageId: m.id, reactions: [{ emoji: '😂', playerIds: [b.id] }] });
+    t.clock.advance(1000);
+    expect((await react(a.token, '😂')).json().reactions).toEqual([{ emoji: '😂', playerIds: [b.id, a.id] }]); // in the order they reacted
+    // One each: a new pick replaces yours.
+    expect((await react(a.token, '😡')).json().reactions).toEqual([{ emoji: '😂', playerIds: [b.id] }, { emoji: '😡', playerIds: [a.id] }]);
+    expect((await react(b.token, null)).json().reactions).toEqual([{ emoji: '😡', playerIds: [a.id] }]);
+    expect((await react(b.token, '🍆')).json().error).toBe('bad_reaction');
+    expect((await react(c.token, '👍')).statusCode).toBe(404); // not a member
+    expect((await react(b.token, '👍', 99999)).statusCode).toBe(404);
+    expect(rec.events.filter((e) => e.event === 'chat:reaction').map((e) => `${e.channel}:${e.target ?? ''}`).sort()).toEqual(
+      [...Array(4)].flatMap(() => ['gm:', `player:${a.id}`, `player:${b.id}`]).sort(),
+    );
+    // Reading the thread (player or GM) and the export carry the reactions; nothing unread, nothing on the feed.
+    expect((await as(t, b.token, 'GET', `/api/me/chats/${dm.id}`)).json().messages[0].reactions).toEqual([{ emoji: '😡', playerIds: [a.id] }]);
+    expect((await call(t, gm, 'GET', `/api/gm/chats/${dm.id}`)).json().messages[0].reactions).toEqual([{ emoji: '😡', playerIds: [a.id] }]);
+    expect(t.ctx.db.prepare("SELECT COUNT(*) c FROM feed_event WHERE message LIKE '%chat%'").get()).toEqual({ c: 0 });
+  });
+});
+
 describe('wiretap memo reward', () => {
   async function setup(mode: 'any' | 'pair') {
     const t = await makeApp();

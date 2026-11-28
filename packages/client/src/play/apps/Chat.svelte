@@ -1,6 +1,10 @@
 <script lang="ts">
-  /** Player chat: one-to-one and group threads. Every message is kept; Compliance (the GMs) can read them. */
+  /**
+   * Player chat: one-to-one and group threads. Every message is kept; Compliance (the GMs) can read them.
+   * Tap a message to react (the usual texting set, one each; tap yours again to take it back).
+   */
   import { onDestroy, onMount, tick } from 'svelte';
+  import { CHAT_REACTIONS } from '@gn/engine';
   import { run } from '@shared/ui';
   import type { ChatMessage, ChatThread, PlayerState } from '@shared/types';
   import { dapi } from '../device';
@@ -70,6 +74,23 @@
   }
   const toggle = (id: number) => (picked = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]);
 
+  // ---- reactions
+  /** The message whose reaction bar is open. */
+  let reacting = $state<number | null>(null);
+  const mine = (m: ChatMessage) => m.reactions?.find((g) => g.playerIds.includes(me))?.emoji ?? null;
+  async function react(m: ChatMessage, emoji: string) {
+    reacting = null;
+    if (!open) return;
+    const next = mine(m) === emoji ? null : emoji;
+    const r = await run(() => dapi<{ messageId: number; reactions: ChatMessage['reactions'] }>('POST', `/api/me/chats/${open!.id}/messages/${m.id}/react`, { emoji: next }));
+    if (r) messages = messages.map((x) => (x.id === r.messageId ? { ...x, reactions: r.reactions } : x));
+  }
+  const whoText = (ids: number[]) => ids.map((id) => (id === me ? 'You' : nameOf(id))).join(', ');
+  function onReaction(e: Event) {
+    const d = (e as CustomEvent<{ threadId: number; messageId: number; reactions: ChatMessage['reactions'] }>).detail;
+    if (open && d.threadId === open.id) messages = messages.map((x) => (x.id === d.messageId ? { ...x, reactions: d.reactions } : x));
+  }
+
   function onChat(e: Event) {
     const m = (e as CustomEvent<ChatMessage>).detail;
     if (open && m.threadId === open.id) {
@@ -82,8 +103,12 @@
   onMount(() => {
     void loadList();
     window.addEventListener('gn:chat', onChat);
+    window.addEventListener('gn:chat-reaction', onReaction);
   });
-  onDestroy(() => window.removeEventListener('gn:chat', onChat));
+  onDestroy(() => {
+    window.removeEventListener('gn:chat', onChat);
+    window.removeEventListener('gn:chat-reaction', onReaction);
+  });
 </script>
 
 {#if open}
@@ -97,7 +122,19 @@
       {#each messages as m (m.id)}
         <div class="msg" class:mine={m.playerId === me}>
           {#if m.playerId !== me && open.kind === 'group'}<span class="small muted">{nameOf(m.playerId)}</span>{/if}
-          <span class="bubble">{m.text}</span>
+          <button class="bubble" aria-label="React to: {m.text}" aria-expanded={reacting === m.id} onclick={() => (reacting = reacting === m.id ? null : m.id)}>{m.text}</button>
+          {#if reacting === m.id}
+            <div class="rbar" role="group" aria-label="Reactions">
+              {#each CHAT_REACTIONS as r (r)}<button class="remoji" class:on={mine(m) === r} aria-pressed={mine(m) === r} onclick={() => react(m, r)}>{r}</button>{/each}
+            </div>
+          {/if}
+          {#if m.reactions?.length}
+            <div class="rx">
+              {#each m.reactions as g (g.emoji)}
+                <button class="rchip" class:on={g.playerIds.includes(me)} title={whoText(g.playerIds)} aria-label="{g.emoji} {whoText(g.playerIds)}" onclick={() => react(m, g.emoji)}>{g.emoji}{#if g.playerIds.length > 1}<span>{g.playerIds.length}</span>{/if}</button>
+              {/each}
+            </div>
+          {/if}
           <span class="tiny muted">{time(m.createdAt)}</span>
         </div>
       {:else}
@@ -139,3 +176,15 @@
     <p class="muted small center">No chats yet. Start one to talk strategy.</p>
   {/each}
 {/if}
+
+<style>
+  /* The bubble is a button now (tap to react) but keeps the bubble look from phone.css. */
+  button.bubble { font: inherit; color: inherit; text-align: left; min-height: 0; cursor: pointer; }
+  .rbar { display: flex; gap: 0.15rem; padding: 0.2rem 0.35rem; margin-top: 0.2rem; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 0.3rem 0.9rem #0006; }
+  .remoji { font-size: 1.45rem; line-height: 1; min-width: 2.4rem; min-height: 2.4rem; padding: 0; background: none; border: 0; border-radius: 50%; }
+  .remoji.on { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+  .rx { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: -0.35rem; position: relative; }
+  .rchip { display: inline-flex; align-items: center; gap: 0.15rem; font-size: 0.95rem; line-height: 1; min-height: 1.7rem; padding: 0.1rem 0.45rem; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); }
+  .rchip.on { border-color: var(--accent); }
+  .rchip span { font-size: 0.72rem; color: var(--muted); }
+</style>
