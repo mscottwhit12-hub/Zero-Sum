@@ -1,3 +1,4 @@
+import { awardsStep } from './services/awards';
 import { quarterAt } from '@gn/engine';
 import { handicapStep } from './services/handicap';
 import type { Ctx } from './context';
@@ -40,6 +41,7 @@ export function tickOnce(ctx: Ctx): boolean {
     ctx.bus.refresh(n.id);
   }
   voteStep(ctx, n);
+  awardsStep(ctx, n);
   espionageStep(ctx, n);
   handicapStep(ctx, n);
   kingfallStep(ctx, n);

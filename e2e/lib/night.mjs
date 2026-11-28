@@ -26,14 +26,15 @@ const NAMES = [['Ann', 'ANN'], ['Benedict', 'BEN'], ['Cat', 'CAT'], ['Devonshire
  * @param {{ game: string, table?: number, players?: number[] }} [o.game]  start a library game (by name) at table index `table`
  * @param {object} [o.settings]          night settings overrides
  * @param {number} [o.scale=1]           test time scale
+ * @param {number} [o.length=300]        night length in minutes
  */
 export async function testNight(name, o = {}) {
-  const { players = 4, phones = false, start = true, tables = [], game, settings = {}, scale = 1 } = o;
+  const { players = 4, phones = false, start = true, tables = [], game, settings = {}, scale = 1, length = 300 } = o;
   const R = makeRound(name);
   const s = await startServer(name, { scale });
   const b = await browser();
   const gm = await gmSetup(b, s, R, { viaUi: false });
-  await newNight(gm, s, { settings });
+  await newNight(gm, s, { settings, length });
   const P = [];
   for (const [n, t] of NAMES.slice(0, players)) {
     if (phones) {

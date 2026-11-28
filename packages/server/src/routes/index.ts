@@ -1,3 +1,4 @@
+import { castAwardVote, pickAward } from '../services/awards';
 import { checkAttempts, noteAttempt } from '../auth/attempts';
 import { controlFinale } from '../services/finaleControl';
 import type { FastifyInstance } from 'fastify';
@@ -75,6 +76,7 @@ type Body = Record<string, unknown>;
 const COPY = JSON.parse(readFileSync(new URL('../../../../copy/en.json', import.meta.url), 'utf8')) as {
   brand: { company: string; tagline: string };
   achievements: Record<string, { name: string }>;
+  awards: Record<string, { name: string }>;
 };
 const NIGHT_ACTIONS: Record<string, NightAction> = {
   'open-joins': 'openJoins',
@@ -358,6 +360,8 @@ export function registerPlayerRoutes(app: FastifyInstance, ctx: Ctx) {
   });
   app.post('/api/me/tips/trade-reroll', async (req) => tradeRerollForHint(ctx, device(req)));
   app.post<Id>('/api/me/challenges/:id/respond', async (req) => respondChallenge(ctx, device(req), Number(req.params.id), b(req.body).accept === true));
+  app.post('/api/me/awards/vote', async (req) => castAwardVote(ctx, device(req), b(req.body).awardId, b(req.body).targetId));
+  app.post('/api/awards/pick', async (req) => pickAward(ctx, requireGm(ctx, req), b(req.body).awardId, b(req.body).playerId ?? null, b(req.body).reset === true));
   app.post<Id>('/api/me/challenges/:id/claim', async (req) => claimChallenge(ctx, device(req), Number(req.params.id), b(req.body).note));
   // Player chat (device auth) + wiretap reward
   app.get('/api/me/chats', async (req) => ({ chats: myChats(ctx, device(req)) }));
@@ -479,7 +483,7 @@ export function registerPlayerRoutes(app: FastifyInstance, ctx: Ctx) {
   app.get('/api/me/statement', async (req) => statement(ctx, device(req)));
   app.get('/api/me/statement.pdf', async (req, reply) => {
     const s = statement(ctx, device(req));
-    const pdf = await statementPdf(s, { firm: COPY.brand.company, title: 'Final Account Statement', footer: COPY.brand.tagline }, (type) => COPY.achievements[type]?.name ?? type);
+    const pdf = await statementPdf(s, { firm: COPY.brand.company, title: 'Final Account Statement', footer: COPY.brand.tagline }, (type) => COPY.achievements[type]?.name ?? type, (id) => COPY.awards[id]?.name ?? id);
     const file = `statement-${s.night.date}-${s.player.ticker}.pdf`;
     return reply.header('content-type', 'application/pdf').header('content-disposition', `attachment; filename="${file}"`).send(pdf);
   });
@@ -504,7 +508,7 @@ export function registerPlayerRoutes(app: FastifyInstance, ctx: Ctx) {
       const s = statement(ctx, p);
       titles.push({ name: p.display_name, title: s.stats.title });
       const who = `${p.ticker}-${p.display_name.replace(/[^\w-]+/g, '_')}`;
-      files.push({ name: `players/${who}/statement.pdf`, data: await statementPdf(s, { firm: COPY.brand.company, title: 'Final Account Statement', footer: COPY.brand.tagline }, (type) => COPY.achievements[type]?.name ?? type) });
+      files.push({ name: `players/${who}/statement.pdf`, data: await statementPdf(s, { firm: COPY.brand.company, title: 'Final Account Statement', footer: COPY.brand.tagline }, (type) => COPY.achievements[type]?.name ?? type, (id) => COPY.awards[id]?.name ?? id) });
       playerCards(s, s.stats, COPY.brand.company).forEach((svg, i) => files.push({ name: `players/${who}/card-${i + 1}.svg`, data: svg }));
     }
     files.unshift({ name: 'night-summary.pdf', data: await nightSummaryPdf(nightSummary(ctx, n), titles, { firm: COPY.brand.company }) });

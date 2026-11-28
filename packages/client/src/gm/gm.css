@@ -537,7 +537,9 @@ th {
   box-shadow: 0 0 0 2px rgba(47, 176, 137, 0.3);
 }
 .badge.warn {
-  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 55%, transparent);
 }
 .badge.bad {
   background: color-mix(in srgb, var(--bad) 12%, transparent);

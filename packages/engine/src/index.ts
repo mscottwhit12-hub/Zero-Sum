@@ -26,3 +26,4 @@ export * from './hints';
 export * from './handicap';
 export * from './betting';
 export * from './props';
+export * from './awards';

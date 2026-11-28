@@ -41,7 +41,9 @@
   const tap = (g: GameInfo, playerId: number) => run(() => post(`/api/games/${g.id}/leader`, { playerId }));
   const endConfirm = $derived.by(() => {
     const open = (gs?.games ?? []).filter((g) => g.status === 'active' || g.status === 'scheduled').length;
-    return `End the night? Holdings auto-sell and the market collapses.${open ? ` ${open} game${open === 1 ? ' has' : 's have'} no result and will be cancelled (no gold).` : ''}`;
+    // Awards with no winner yet (Awards screen): skip them, or cancel and fill them in first.
+    const blank = (gs?.gm?.awards?.results ?? []).filter((r) => r.winner == null && !r.picked).map((r) => t(`awards.${r.awardId}.name`));
+    return `End the night? Holdings auto-sell and the market collapses.${open ? ` ${open} game${open === 1 ? ' has' : 's have'} no result and will be cancelled (no gold).` : ''}${blank.length ? `\n\n${blank.length} award${blank.length === 1 ? ' has' : 's have'} no winner yet (${blank.join(', ')}). Skip ${blank.length === 1 ? 'it' : 'them'}? Cancel to pick on the Awards screen first.` : ''}`;
   });
   const dismiss = (prompt: string) => run(() => post('/api/night/prompts/dismiss', { prompt }));
   /** The prompt fires N minutes before the planned end; show the end time itself. */
@@ -69,7 +71,7 @@
     if (gs?.night) finOffset = gs.night.serverTime - Date.now();
   });
   const finaleLabel = (l: string) =>
-    l === 'collapse' ? 'Market collapse' : l === 'place3' ? '3rd place' : l === 'place2' ? '2nd place' : l === 'place1' ? '1st place' : l.startsWith('slide:') ? t(`tv.recap.${l.slice(6)}`) : l;
+    l === 'collapse' ? 'Market collapse' : l === 'place3' ? '3rd place' : l === 'place2' ? '2nd place' : l === 'place1' ? '1st place' : l.startsWith('slide:') ? t(`tv.recap.${l.slice(6)}`) : l.startsWith('award:') ? t(`awards.${l.slice(6)}.name`) : l;
   const finaleNow = $derived.by(() => {
     const n = gs?.night;
     const c = n?.finaleCtl;

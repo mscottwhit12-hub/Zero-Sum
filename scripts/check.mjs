@@ -26,6 +26,7 @@ writeFileSync(LOG, `check ${new Date().toISOString()}\n`);
 const HARNESSES = {
   tables: 'e2e/tables/run.mjs',
   challenges: 'e2e/challenges/run.mjs',
+  awards: 'e2e/awards/run.mjs',
   seating: 'e2e/seating/run.mjs',
   seats: 'e2e/seating/seats.mjs',
   features: 'e2e/features/run.mjs',
@@ -56,7 +57,7 @@ const HARNESSES = {
   r10: 'e2e/rounds/r10-load.mjs',
   r11: 'e2e/rounds/r11-account-switch.mjs',
 };
-const QUICK = ['tables', 'challenges', 'seating', 'seats', 'features', 'swipe', 'bets'];
+const QUICK = ['tables', 'challenges', 'awards', 'seating', 'seats', 'features', 'swipe', 'bets'];
 /**
  * Known false positives (checked by hand, not app bugs; see e2e/README.md): shown as "known", don't fail the check.
  * Each is [harness, text in the BUG line].

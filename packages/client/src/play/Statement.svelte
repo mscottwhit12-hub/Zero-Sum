@@ -130,6 +130,7 @@
       <div class="kv"><span>{t('phone.statement.votes')}</span><b>{s.correctVotes} / {s.votesCast}</b></div>
       <div class="kv"><span>{t('phone.statement.nfts')}</span><b>{s.nftsMinted.toLocaleString()}</b></div>
       <div class="kv"><span>{t('phone.statement.achievements')}</span><b style="font:400 1rem var(--font)">{s.achievements.length ? s.achievements.map((a) => t(`achievements.${a}.name`)).join(', ') : t('phone.statement.none')}</b></div>
+      <div class="kv"><span>{t('phone.statement.awards')}</span><b style="font:400 1rem var(--font)">{s.awards?.length ? s.awards.map((a) => t(`awards.${a}.name`)).join(', ') : t('phone.statement.none')}</b></div>
     </div>
     {@const x = s.stats}
     <div class="cd">

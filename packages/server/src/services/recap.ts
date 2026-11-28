@@ -5,6 +5,7 @@
  */
 import { hoursPlayed } from '@gn/engine';
 import { conflict, notFound, type Ctx } from '../context';
+import { awardSlides, awardsWon } from './awards';
 import { minterLeaderboard } from './minter';
 import { playerStats } from './nightReport';
 import { playCue } from './sounds';
@@ -24,7 +25,8 @@ export type RecapSlide =
   | { id: 'hours'; leaders: { playerId: number; hours: number }[] }
   | { id: 'espionage'; sent: number; accepted: number; completed: number; exposed: number }
   | { id: 'minter'; playerId: number; minted: number }
-  | { id: 'achievements'; items: { playerId: number; type: string }[] };
+  | { id: 'achievements'; items: { playerId: number; type: string }[] }
+  | { id: 'award'; awardId: string; playerId: number; votes: number | null };
 
 export interface Finale {
   podium: PodiumRow[];
@@ -109,6 +111,9 @@ export function finale(ctx: Ctx, nightId: number): Finale {
 
   const ach = ctx.db.prepare('SELECT player_id, type FROM achievement WHERE night_id = ? ORDER BY id').all(nightId) as { player_id: number; type: string }[];
   if (ach.length) slides.push({ id: 'achievements', items: ach.map((a) => ({ playerId: a.player_id, type: a.type })) });
+
+  // End-of-night awards last: one slide per award with a winner (trophies are the podium).
+  slides.push(...awardSlides(ctx, nightId));
 
   return { podium, slides, timing: { ...settings.finale } };
 }
@@ -199,6 +204,7 @@ export function statement(ctx: Ctx, player: PlayerRow) {
     correctVotes,
     votesCast,
     achievements,
+    awards: awardsWon(ctx, n.id, player.id, me?.rank ?? null),
     nftsMinted: Math.floor(minted),
     trades,
   };

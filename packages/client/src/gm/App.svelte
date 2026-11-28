@@ -19,6 +19,7 @@
   import Setup from './screens/Setup.svelte';
   import Mood from './screens/Mood.svelte';
   import Espionage from './screens/Espionage.svelte';
+  import AwardsScreen from './screens/Awards.svelte';
   import Bets from './screens/Bets.svelte';
   import Notify from './screens/Notify.svelte';
   import Market from './screens/Market.svelte';
@@ -46,6 +47,7 @@
     { id: 'games', label: 'Games', field: true },
     { id: 'mood', label: 'Mood', field: true },
     { id: 'espionage', label: 'Espionage', field: true },
+    { id: 'awards', label: 'Awards', field: true },
     { id: 'notify', label: 'Messages', field: true },
     { id: 'chats', label: 'Player chats', field: true },
     { id: 'players', label: 'Players', field: true },
@@ -75,7 +77,9 @@
   const NAV_MAIN = $derived(NAV.filter(isMain));
   /** Counts on nav tabs: challenge claims waiting for a GM. */
   const claimsWaiting = $derived((gmState?.gm?.challenges ?? []).filter((c) => c.status === 'accepted' && c.claimedAt != null).length);
-  const navCount = (id: string) => (id === 'espionage' ? claimsWaiting : 0);
+  /** Awards needing a GM: ties / empty votes once the vote closed, GM awards with no winner. */
+  const awardsWaiting = $derived((gmState?.gm?.awards?.results ?? []).filter((r) => r.needsGm && (r.kind === 'gm' ? !!gmState?.gm?.awards?.opened : true)).length);
+  const navCount = (id: string) => (id === 'espionage' ? claimsWaiting : id === 'awards' ? awardsWaiting : 0);
   const moreCount = $derived(NAV.filter((r) => !BAR.some((x) => x.id === r.id)).reduce((n, r) => n + navCount(r.id), 0));
   const NAV_REST = $derived(NAV.filter((r) => !isMain(r)));
   /** Phone bottom bar: board tabs first, then field actions, four buttons in all; everything else under More. */
@@ -190,6 +194,7 @@
       {:else if route === 'players'}<Players gs={gmState} {whoami} />
       {:else if route === 'mood'}<Mood gs={gmState} />
       {:else if route === 'espionage'}<Espionage gs={gmState} />
+      {:else if route === 'awards'}<AwardsScreen gs={gmState} />
       {:else if route === 'notify'}<Notify gs={gmState} />
       {:else if route === 'chats'}<Chats gs={gmState} />
       {:else if route === 'bets'}<Bets gs={gmState} />

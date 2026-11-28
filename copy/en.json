@@ -22,6 +22,19 @@
       "blurb": "Delisting pending. Probably."
     }
   },
+  "awards": {
+    "gold-1": { "name": "1st Place Trophy" },
+    "gold-2": { "name": "2nd Place Trophy" },
+    "gold-3": { "name": "3rd Place Trophy" },
+    "kool-aid": { "name": "Drink the Kool-Aid", "prompt": "Which associate is the most drunk at the company mixer?" },
+    "sotu-clap": { "name": "State of the Union Clap", "prompt": "Which associate made the least impact on the firm tonight?" },
+    "grifter": { "name": "The Grifter Experience", "prompt": "Which associate has been glazing the top earners hardest to climb the ladder?" },
+    "flock-off": { "name": "The Flock Off", "prompt": "Which associate got caught being sketchy or cheating the most? Compliance wants a name." },
+    "altman-husband": { "name": "Sam Altman's Husband", "hint": "Glazed the GMs the most to get ahead." },
+    "jd-guy": { "name": "JD's #1 Guy", "hint": "Goes to Seth." },
+    "board-game-lying": { "name": "Board Game Lying", "hint": "Caught in serious cheating or lying the most." },
+    "jensen-huang": { "name": "The Jensen Huang", "hint": "Best comeback: most gold gained in Q4." }
+  },
   "achievements": {
     "first_blood": {
       "name": "First Mover",
@@ -71,6 +84,8 @@
     "left": "{player} has left the building. Their stock remains listed.",
     "returned": "{player} is back at their desk.",
     "vote_open": "Quarter {quarter} poll is open. Compliance is calling every associate.",
+    "awards_open": "The anonymous peer review is open. Compliance is calling every associate.",
+    "awards_closed": "Peer review closed. Results at the end of the night.",
     "vote_resolved": "Quarter {quarter} closed. {leaders} led the firm; {correct} associates called it.",
     "achievement": "{player} earned {achievement}.",
     "reroll": "{player} spent a re-roll at {name}.",
@@ -128,6 +143,7 @@
       "minter": "NFT Minter",
       "risk": "Risk",
       "catan": "Catan",
+      "awards": "Peer review",
       "challenges": "Challenges"
     },
     "rerolls_info_aria": "What are re-rolls?",
@@ -156,6 +172,12 @@
     "call_title": "Incoming call",
     "call_from": "Compliance Office",
     "call_body": "Quarter {quarter} poll",
+    "awards_call_body": "Anonymous peer review",
+    "awards_intro": "Anonymous. Nobody sees who you picked, not even the GMs.",
+    "awards_closes": "Closes in {time}",
+    "awards_progress": "{done} of {total} answered",
+    "awards_done": "Thanks. Results at the end of the night.",
+    "awards_closed": "The peer review is closed. Results at the end of the night.",
     "call_accept": "Answer",
     "call_decline": "Decline",
     "vote_title": "Quarter {quarter} poll",
@@ -244,6 +266,7 @@
       "votes": "Correct quarter picks",
       "nfts": "NFTs minted",
       "achievements": "Achievements",
+      "awards": "Awards",
       "none": "None",
       "download": "Download PDF",
       "save_images": "Save images to Photos",
@@ -291,6 +314,7 @@
     "memo_failed": "EXPOSED — {player} was caught on a covert assignment",
     "achievement": "{player} earned {achievement}",
     "vote_open": "Quarter {quarter} poll is open — check your phones",
+    "awards_open": "Anonymous peer review is open — check your phones",
     "minter_crawl": "> {ticker} mints {minted} NFTs",
     "standings": "Standings",
     "now_playing": "Now playing",
@@ -316,6 +340,9 @@
       "3": "3rd"
     },
     "recap": {
+      "award_votes": "{votes} votes",
+      "award_vote_one": "1 vote",
+      "award_gm": "Chosen by the Compliance Office",
       "top_trade": "Trade of the night",
       "top_trade_body": "{player} sold {ticker} for {gold} gold profit.",
       "best_investment": "Best investment",

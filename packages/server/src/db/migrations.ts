@@ -649,4 +649,26 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE challenge ADD COLUMN claim_note TEXT;
   ALTER TABLE challenge ADD COLUMN not_yet_at INTEGER;
   `,
+  /* 29 — end-of-night awards: the Q4 awards vote (opened at night-clock ms; net worth at opening for the comeback
+     award), players' votes (no self-votes; never shown who voted for whom) and GM picks (player_id NULL = not given). */ `
+  ALTER TABLE night ADD COLUMN awards_open_nms INTEGER;
+  ALTER TABLE night ADD COLUMN awards_closed INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE night ADD COLUMN awards_base TEXT;
+  CREATE TABLE award_vote (
+    night_id INTEGER NOT NULL REFERENCES night(id),
+    award_id TEXT NOT NULL,
+    voter_id INTEGER NOT NULL REFERENCES player(id),
+    target_id INTEGER NOT NULL REFERENCES player(id),
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (night_id, award_id, voter_id)
+  );
+  CREATE TABLE award_pick (
+    night_id INTEGER NOT NULL REFERENCES night(id),
+    award_id TEXT NOT NULL,
+    player_id INTEGER REFERENCES player(id),
+    gm_id INTEGER,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (night_id, award_id)
+  );
+  `,
 ];

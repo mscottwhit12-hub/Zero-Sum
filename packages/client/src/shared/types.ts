@@ -119,7 +119,8 @@ export type RecapSlide =
   | { id: 'hours'; leaders: { playerId: number; hours: number }[] }
   | { id: 'espionage'; sent: number; accepted: number; completed: number; exposed: number }
   | { id: 'minter'; playerId: number; minted: number }
-  | { id: 'achievements'; items: { playerId: number; type: string }[] };
+  | { id: 'achievements'; items: { playerId: number; type: string }[] }
+  | { id: 'award'; awardId: string; playerId: number; votes: number | null };
 export interface Finale {
   podium: { playerId: number; goldH: number; rank: number }[];
   slides: RecapSlide[];
@@ -150,6 +151,8 @@ export interface Statement {
   correctVotes: number;
   votesCast: number;
   achievements: string[];
+  /** Award ids won (trophies by rank, voted and GM awards); names in copy `awards.<id>.name`. */
+  awards?: string[];
   nftsMinted: number;
   trades: StatementTrade[];
   stats: StatementStats;
@@ -264,6 +267,7 @@ export interface GmExtras {
   vote: (VoteInfo & { ballotsCast: number; eligible: number }) | null;
   mood: { playerId: number; mood: number; selfAssessment: number; bias: number; jitter?: number }[];
   challenges: GmChallenge[];
+  awards?: GmAwards | null;
   notifications: { id: number; to: string; message: string; readCount: number; createdAt: number }[];
   rerolls: Record<number, number>;
   seating: SeatingTable[];
@@ -417,6 +421,8 @@ export interface Me {
   trades: { securityId: string; side: 'buy' | 'sell'; short?: number; sharesH: number; price: number; cashH: number; feeH: number; forced: number; createdAt: number }[];
   vote: VoteInfo | null;
   challenges: MyChallenge[];
+  /** The Q4 awards vote (null until it opens). */
+  awards?: { open: boolean; endsNms: number; questions: { awardId: string; myTarget: number | null }[] } | null;
   tips: { id: number; hintId: string; vars: Record<string, string | number>; createdAt: number; read: boolean }[];
   gifts: { id: number; goldH: number; createdAt: number; read: boolean }[];
   tipShop: { buy: Record<TipTier, number> | null; tradeIn: { tokens: number; nextAtNms: number | null } | null };
@@ -460,3 +466,25 @@ export interface CatanBoardGame {
   myClaims: { id: number; status: ClaimStatus; createdAt: number; payload: { playerId: number; action: CatanAction } }[];
 }
 export type PlayerBoardGame = RiskBoardGame | CatanBoardGame;
+
+/** End-of-night awards on the GM console (tallies per player only; never who voted for whom). */
+export interface AwardResult {
+  awardId: string;
+  kind: 'vote' | 'gm';
+  winner: number | null;
+  votes: number | null;
+  counts: { playerId: number; votes: number }[];
+  tied: number[];
+  /** 'tie' / 'none' (voted award after closing), 'pick' (GM award with no winner yet). */
+  needsGm: 'tie' | 'none' | 'pick' | null;
+  picked: boolean;
+  suggestion: { playerId: number; why: string } | null;
+}
+export interface GmAwards {
+  opened: boolean;
+  open: boolean;
+  endsNms: number | null;
+  voters: number;
+  eligible: number;
+  results: AwardResult[];
+}

@@ -18,6 +18,8 @@
   import Vote from './apps/Vote.svelte';
   import RiskApp from './apps/RiskApp.svelte';
   import Challenges from './apps/Challenges.svelte';
+  import Awards from './apps/Awards.svelte';
+  import PhoneFinale from './PhoneFinale.svelte';
   import CatanApp from './apps/CatanApp.svelte';
   import { minterBrand } from './fun/minter/themes.svelte';
   import { FUN_APPS } from './fun';
@@ -138,6 +140,7 @@
   const BOOT: string[] = (copy as { phone: { boot: string[] } }).phone.boot;
   const APPS = [
     { id: 'vote', icon: '☎' },
+    { id: 'awards', icon: '★' },
     { id: 'risk', icon: '⚔' },
     { id: 'catan', icon: '⬡' },
     { id: 'wallet', icon: '◎' },
@@ -273,9 +276,13 @@
   const vote = $derived(s?.me?.vote ?? null);
   const voteOpen = $derived(!!vote?.open && s?.night?.status === 'live');
   const voteBadge = $derived(voteOpen && vote?.myTarget == null ? 1 : 0);
+  // The Q4 awards vote ("Peer review"): its own app and incoming call while it's open.
+  const awards = $derived(s?.me?.awards ?? null);
+  const awardsOpen = $derived(!!awards?.open && s?.night?.status === 'live');
+  const awardsLeft = $derived(awards?.questions.filter((q) => q.myTarget == null).length ?? 0);
   const hasRisk = $derived(!!s?.me?.boardGames?.some((g) => g.board === 'risk'));
   const hasCatan = $derived(!!s?.me?.boardGames?.some((g) => g.board === 'catan'));
-  const apps = $derived(APPS.filter((a) => (a.id !== 'vote' || voteOpen) && (a.id !== 'risk' || hasRisk) && (a.id !== 'catan' || hasCatan)));
+  const apps = $derived(APPS.filter((a) => (a.id !== 'vote' || voteOpen) && (a.id !== 'awards' || awardsOpen) && (a.id !== 'risk' || hasRisk) && (a.id !== 'catan' || hasCatan)));
   // Theme layout only: the four dock apps; everything else (Vote only while a poll is open) goes on the grid.
   const DOCK = ['messages', 'market', 'wallet', 'feed'];
   const dockApps = $derived(DOCK.map((id) => apps.find((a) => a.id === id)).filter((a): a is (typeof APPS)[number] => !!a));
@@ -285,19 +292,29 @@
   let callDone = $state(store.get('gn_call_done') ?? '');
   const callKey = $derived(vote && s?.night ? `${s.night.id}:${vote.quarter}` : '');
   const ringing = $derived(voteOpen && vote != null && vote.myTarget == null && callDone !== callKey && app !== 'vote');
+  // The awards call rings after the quarter poll's call is dealt with (both open at the start of Q4).
+  const awardsKey = $derived(s?.night ? `${s.night.id}:awards` : '');
+  let awardsCallDone = $state(store.get('gn_awards_call_done') ?? '');
+  const awardsRinging = $derived(!ringing && awardsOpen && awardsLeft > 0 && awardsCallDone !== awardsKey && app !== 'awards');
+  function endAwardsCall(answer: boolean) {
+    awardsCallDone = awardsKey;
+    store.set('gn_awards_call_done', awardsCallDone);
+    if (answer) openApp('awards');
+  }
   function endCall(answer: boolean) {
     callDone = callKey;
     store.set('gn_call_done', callDone);
     if (answer) openApp('vote');
   }
   $effect(() => {
-    if (!ringing) return;
+    if (!ringing && !awardsRinging) return;
     navigator.vibrate?.([400, 200, 400, 200, 400]);
     const h = setInterval(() => navigator.vibrate?.([400, 200, 400]), 3000);
     return () => clearInterval(h);
   });
   $effect(() => {
     if (app === 'vote' && !voteOpen && vote == null) app = null;
+    if (app === 'awards' && !awardsOpen && awards == null) app = null;
   });
   $effect(() => {
     if (app === 'risk' && !hasRisk) app = null; // the game ended: the app goes away
@@ -316,10 +333,11 @@
     chSeen = Date.now();
     store.set('gn_ch_seen', String(chSeen));
   });
-  const badges = $derived<Record<string, number>>({ messages: unreadMessages + chatUnread, challenges: challengeBadge, feed: unseenFeed, vote: voteBadge });
+  const awardsBadge = $derived(awardsOpen && awardsLeft > 0 ? 1 : 0);
+  const badges = $derived<Record<string, number>>({ messages: unreadMessages + chatUnread, challenges: challengeBadge, feed: unseenFeed, vote: voteBadge, awards: awardsBadge });
   let lastTotal = -1;
   $effect(() => {
-    const total = unreadMessages + chatUnread + challengeBadge + unseenFeed + voteBadge;
+    const total = unreadMessages + chatUnread + challengeBadge + unseenFeed + voteBadge + awardsBadge;
     if (lastTotal >= 0 && total > lastTotal) navigator.vibrate?.(60);
     lastTotal = total;
   });
@@ -407,6 +425,9 @@
           </div>
           <div class="list appbody"><F {s} /></div>
         </div>
+      {:else if locked === 'ended' && s.finale}
+        <!-- End of night: a smaller copy of the TV finale, in step with it; the statement follows. -->
+        <div class="view"><PhoneFinale {s} {now} /></div>
       {:else if locked}
         <!-- Lock screen: pause (spec §15.3) / collapse stand-by. Inputs frozen. -->
         <div class="view lock">
@@ -431,6 +452,16 @@
             <button class="rb a" onclick={() => endCall(true)}>{t('phone.call_accept')}</button>
           </div>
         </div>
+      {:else if awardsRinging}
+        <div class="view call">
+          <div class="small muted">{t('phone.call_title')}</div>
+          <div class="who">{t('phone.call_from')}</div>
+          <div class="muted">{t('phone.awards_call_body')}</div>
+          <div class="btns">
+            <button class="rb d" onclick={() => endAwardsCall(false)}>{t('phone.call_decline')}</button>
+            <button class="rb a" onclick={() => endAwardsCall(true)}>{t('phone.call_accept')}</button>
+          </div>
+        </div>
       {:else if app}
         <div class="view" in:zoom={{ kind: 'app' }} out:zoom={{ kind: 'app' }}>
           <div class="appbar">
@@ -439,6 +470,7 @@
           </div>
           <div class="list appbody">
             {#if app === 'vote'}<Vote {s} {now} ondone={() => { if (app === 'vote') app = null; }} />
+            {:else if app === 'awards'}<Awards {s} {now} ondone={() => { if (app === 'awards') app = null; }} />
             {:else if app === 'risk'}<RiskApp {s} />
             {:else if app === 'catan'}<CatanApp {s} />
             {:else if app === 'wallet'}<Wallet {s} />

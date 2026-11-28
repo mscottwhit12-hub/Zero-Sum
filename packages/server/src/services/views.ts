@@ -28,6 +28,7 @@ import { musicForGm, musicForTv, getAudioSettings } from './music';
 import { ambientOff, currentAmbient, listSounds } from './sounds';
 import { minterLeaderboard } from './minter';
 import { finale, type Finale } from './recap';
+import { awardsGmView, awardsPlayerView } from './awards';
 import { finaleCtl, finaleSegments } from './finaleControl';
 import { promptsView } from './prompts';
 import { loadResults, nightOverrides, pid, type NightState } from './state';
@@ -151,6 +152,7 @@ export interface PlayerView extends PublicView {
     chatUnread: number;
     trades: ReturnType<typeof myTrades>;
     vote: ReturnType<typeof voteView>;
+    awards: ReturnType<typeof awardsPlayerView>;
     challenges: ReturnType<typeof playerChallenges>;
     /** Anonymous tips (hint rewards). */
     tips: ReturnType<typeof playerHints>;
@@ -213,6 +215,7 @@ export function playerView(ctx: Ctx, st: NightState, playerId: number, base?: Pu
       boardGames: playerBoardGames(ctx, st.night.id, playerId),
       trades: myTrades(ctx, p),
       vote: voteView(ctx, st, playerId),
+      awards: awardsPlayerView(ctx, st, playerId),
       challenges: playerChallenges(ctx, playerId, st.night.id),
       tips: playerHints(ctx, st.night, playerId),
       gifts: playerGifts(ctx, st.night.id, playerId),
@@ -262,6 +265,7 @@ export interface GmView extends PublicView {
     feed: ReturnType<typeof feedTail>;
     requests: PendingRequest[];
     vote: ReturnType<typeof voteGmView>;
+    awards: ReturnType<typeof awardsGmView>;
     mood: ReturnType<typeof moodGmView>;
     challenges: ReturnType<typeof gmChallenges>;
     notifications: ReturnType<typeof sentNotifications>;
@@ -316,6 +320,7 @@ export function gmView(ctx: Ctx, st: NightState, base?: PublicView): GmView {
       feed: feedTail(ctx, st.night.id, true),
       requests: pendingRequests(ctx, st.night.id),
       vote: voteGmView(ctx, st),
+      awards: awardsGmView(ctx, st),
       mood: moodGmView(ctx, st.night),
       challenges: gmChallenges(ctx, st.night.id),
       notifications: sentNotifications(ctx, st.night.id),

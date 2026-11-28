@@ -189,6 +189,10 @@ export interface Settings {
     overrunDivisor: number;
   };
   /** End-of-night TV sequence timing (seconds). Phones unlock when it finishes. */
+  awards: {
+    /** The Q4 awards vote stays open this many night-clock minutes (it closes sooner once everyone has voted). */
+    voteMinutes: number;
+  };
   finale: {
     collapseSeconds: number;
     podiumStepSeconds: number;
@@ -311,6 +315,7 @@ export const DEFAULT_SETTINGS: Settings = {
     gold: { first_blood: 2, hat_trick: 5, regular: 2, oracle: 1 },
   },
   prompts: { tradingCloseMinutesBefore: 15, overrunDivisor: 8 },
+  awards: { voteMinutes: 5 },
   finale: { collapseSeconds: 10, podiumStepSeconds: 5, recapSlideSeconds: 8 },
   minter: { pauseMultiplier: 2, tvCrawlMinutes: 10 },
   hints: {
@@ -434,6 +439,7 @@ export function validateSettings(s: Settings): SettingsIssue[] {
   frac(s.mood.moodMax, 'mood.moodMax');
   frac(s.mood.decayPerTick, 'mood.decayPerTick');
   nonNeg(s.mood.jitterMax, 'mood.jitterMax');
+  need(s.awards.voteMinutes >= 1 && s.awards.voteMinutes <= 30, 'awards.voteMinutes', 'must be 1–30');
   nonNeg(s.mood.jitterCurve, 'mood.jitterCurve');
   nonNeg(m.noise.base, 'market.noise.base');
   frac(m.noise.reversion, 'market.noise.reversion');

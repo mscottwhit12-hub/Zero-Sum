@@ -9,7 +9,7 @@ import type { Statement } from './recap';
 const g = (h: number) => (h / 100).toFixed(2);
 const sh = (h: number) => (h / 100).toFixed(2);
 
-export function statementPdf(s: Statement, brand: { firm: string; title: string; footer: string }, achievementName: (type: string) => string): Promise<Buffer> {
+export function statementPdf(s: Statement, brand: { firm: string; title: string; footer: string }, achievementName: (type: string) => string, awardName: (id: string) => string = (id) => id): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margin: 48, info: { Title: `${brand.title} — ${s.player.displayName}`, Author: brand.firm } });
     const chunks: Buffer[] = [];
@@ -33,6 +33,7 @@ export function statementPdf(s: Statement, brand: { firm: string; title: string;
     line('Correct quarter picks', `${s.correctVotes} of ${s.votesCast}`);
     line('NFTs minted', s.nftsMinted.toLocaleString('en-US'));
     line('Achievements', s.achievements.length ? s.achievements.map(achievementName).join(', ') : 'none');
+    line('Awards', s.awards.length ? s.awards.map(awardName).join(', ') : 'none');
     const x = s.stats;
     line('Title', x.title);
     line('Gold from games', g(x.gameGoldH));

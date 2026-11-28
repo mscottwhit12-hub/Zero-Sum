@@ -30,7 +30,7 @@ export function finaleSegments(f: Finale): { at: number; label: string }[] {
     { at: c, label: 'place3' },
     { at: c + p, label: 'place2' },
     { at: c + 2 * p, label: 'place1' },
-    ...f.slides.map((s, i) => ({ at: c + 3 * p + i * r, label: `slide:${s.id}` })),
+    ...f.slides.map((s, i) => ({ at: c + 3 * p + i * r, label: s.id === 'award' ? `award:${s.awardId}` : `slide:${s.id}` })),
   ];
 }
 
