@@ -84,41 +84,44 @@ describe('tips (GM-written, Nov 28)', () => {
   });
 });
 
-describe('sub-GM challenge offers (Nov 28)', () => {
-  it("wait for the Master: nothing reaches the player or TV until approved; decline ends it; reassignments too", async () => {
+describe('sub-GM challenges (Nov 28)', () => {
+  it('go straight out like the Master\'s: the player, the feed and the TV get them at once; reassignments too', async () => {
     const t = await makeApp();
     const { gm, devices } = await liveNight(t, 3);
-    const [a, b2, c3] = devices;
+    const [a, b2] = devices;
     await call(t, gm, 'POST', '/api/gm/gms', { name: 'Helper', password: 'helper pass', pin: '5555' });
     const sub = await loginAs(t, 'Helper', 'helper pass');
-    const off = (await call(t, sub, 'POST', '/api/challenges', { playerId: a!.id, text: 'Say synergy', reward: { type: 'hint', text: 'DEAD remembers.' } })).json();
-    expect(off).toMatchObject({ pending: true });
-    expect(playerView(t.ctx, state(t), a!.id)!.me.challenges).toHaveLength(0);
-    expect(t.ctx.db.prepare("SELECT COUNT(*) c FROM feed_event WHERE type = 'espionage'").get()).toEqual({ c: 0 });
-    expect(gmView(t.ctx, state(t)).gm.proposals).toMatchObject([{ id: off.id, by: 'Helper', status: 'pending', playerId: a!.id }]);
-    // Only the Master decides.
-    expect((await call(t, sub, 'POST', `/api/challenges/proposals/${off.id}/decide`, { approve: true })).statusCode).toBe(403);
-    const ok = (await call(t, gm, 'POST', `/api/challenges/proposals/${off.id}/decide`, { approve: true })).json();
-    expect(ok).toMatchObject({ status: 'approved' });
-    expect((await call(t, gm, 'POST', `/api/challenges/proposals/${off.id}/decide`, { approve: true })).json().error).toBe('already_decided');
-    const ch = playerView(t.ctx, state(t), a!.id)!.me.challenges;
-    expect(ch).toHaveLength(1);
-    expect(t.ctx.db.prepare('SELECT gm_id FROM challenge WHERE id = ?').get(ok.id)).toEqual({ gm_id: (t.ctx.db.prepare("SELECT id FROM game_master WHERE name = 'Helper'").get() as { id: number }).id });
-    // Declined offers never reach anyone.
-    const off2 = (await call(t, sub, 'POST', '/api/challenges', { playerId: b2!.id, text: 'Nope', reward: { type: 'gold', gold: 3 } })).json();
-    expect((await call(t, gm, 'POST', `/api/challenges/proposals/${off2.id}/decide`, { approve: false })).json()).toMatchObject({ status: 'declined' });
+    const r = (await call(t, sub, 'POST', '/api/challenges', { playerId: a!.id, text: 'Say synergy', reward: { type: 'hint', text: 'DEAD remembers.' } })).json();
+    expect(r).not.toHaveProperty('pending');
+    expect(playerView(t.ctx, state(t), a!.id)!.me.challenges.map((c) => c.id)).toEqual([r.id]);
+    expect(t.ctx.db.prepare("SELECT COUNT(*) c FROM feed_event WHERE type = 'espionage'").get()).toEqual({ c: 1 });
+    expect(t.ctx.db.prepare('SELECT gm_id FROM challenge WHERE id = ?').get(r.id)).toEqual({ gm_id: (t.ctx.db.prepare("SELECT id FROM game_master WHERE name = 'Helper'").get() as { id: number }).id });
+    expect(gmView(t.ctx, state(t)).gm.proposals).toEqual([]);
+    // A sub-GM reassigning a rejected challenge sends it straight on too.
+    await dev(t, a!.token, 'POST', `/api/me/challenges/${r.id}/respond`, { accept: false });
+    const re = (await call(t, sub, 'POST', `/api/challenges/${r.id}/reassign`, { playerId: b2!.id })).json();
+    expect(re).not.toHaveProperty('pending');
+    expect(t.ctx.db.prepare('SELECT status FROM challenge WHERE id = ?').get(r.id)).toEqual({ status: 'reassigned' });
+    expect(playerView(t.ctx, state(t), b2!.id)!.me.challenges).toHaveLength(1);
+  });
+
+  it('an offer stored before the change (still pending after an update) can still be sent or declined by the Master', async () => {
+    const t = await makeApp();
+    const { gm, devices } = await liveNight(t, 2);
+    const [a, b2] = devices;
+    await call(t, gm, 'POST', '/api/gm/gms', { name: 'Helper', password: 'helper pass', pin: '5555' });
+    const sub = await loginAs(t, 'Helper', 'helper pass');
+    const n = currentNight(t.ctx)!;
+    const helper = (t.ctx.db.prepare("SELECT id FROM game_master WHERE name = 'Helper'").get() as { id: number }).id;
+    const ins = t.ctx.db.prepare('INSERT INTO challenge_proposal (night_id, player_id, gm_id, text, reward, reassign_from, created_at) VALUES (?,?,?,?,?,?,?)');
+    const p1 = Number(ins.run(n.id, a!.id, helper, 'Old offer', JSON.stringify({ type: 'reroll' }), null, t.ctx.now()).lastInsertRowid);
+    const p2 = Number(ins.run(n.id, b2!.id, helper, 'Old offer 2', JSON.stringify({ type: 'reroll' }), null, t.ctx.now()).lastInsertRowid);
+    expect(gmView(t.ctx, state(t)).gm.proposals.filter((p) => p.status === 'pending')).toHaveLength(2);
+    expect((await call(t, sub, 'POST', `/api/challenges/proposals/${p1}/decide`, { approve: true })).statusCode).toBe(403);
+    expect((await call(t, gm, 'POST', `/api/challenges/proposals/${p1}/decide`, { approve: true })).json()).toMatchObject({ status: 'approved' });
+    expect(playerView(t.ctx, state(t), a!.id)!.me.challenges.map((c) => c.text)).toEqual(['Old offer']);
+    expect((await call(t, gm, 'POST', `/api/challenges/proposals/${p2}/decide`, { approve: false })).json()).toMatchObject({ status: 'declined' });
     expect(playerView(t.ctx, state(t), b2!.id)!.me.challenges).toHaveLength(0);
-    // A sub-GM reassigning a rejected challenge is an offer too.
-    await dev(t, a!.token, 'POST', `/api/me/challenges/${ok.id}/respond`, { accept: false });
-    const off3 = (await call(t, sub, 'POST', `/api/challenges/${ok.id}/reassign`, { playerId: c3!.id })).json();
-    expect(off3).toMatchObject({ pending: true });
-    expect((await call(t, sub, 'POST', `/api/challenges/${ok.id}/reassign`, { playerId: c3!.id })).json().error).toBe('already_offered');
-    expect(t.ctx.db.prepare('SELECT status FROM challenge WHERE id = ?').get(ok.id)).toEqual({ status: 'rejected' });
-    await call(t, gm, 'POST', `/api/challenges/proposals/${off3.id}/decide`, { approve: true });
-    expect(t.ctx.db.prepare('SELECT status FROM challenge WHERE id = ?').get(ok.id)).toEqual({ status: 'reassigned' });
-    expect(playerView(t.ctx, state(t), c3!.id)!.me.challenges).toHaveLength(1);
-    // The Master's own challenges go straight out.
-    expect((await call(t, gm, 'POST', '/api/challenges', { playerId: b2!.id, text: 'Direct', reward: { type: 'reroll' } })).json()).not.toHaveProperty('pending');
   });
 });
 

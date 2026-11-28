@@ -5,7 +5,7 @@
   import { activePlayers, playerName } from '../lib';
   import SendTip from './SendTip.svelte';
 
-  /** `master` false = a sub-GM: their challenges go to the Master for approval first (Nov 28). */
+  /** `master` false = a sub-GM. Their challenges go straight out like the Master's (Tate, Nov 28). */
   let { gs, master = true }: { gs: GmState | null; master?: boolean } = $props();
   const live = $derived(gs?.night?.status === 'live' || gs?.night?.status === 'paused');
   const defaultGold = $derived(((gs?.gm?.settings.resolved as { espionage?: { goldReward: number } } | undefined)?.espionage?.goldReward) ?? 3);
@@ -30,14 +30,14 @@
   async function assign(e: Event) {
     e.preventDefault();
     const reward = rewardType === 'gold' ? { type: 'gold', gold: rewardGold === '' ? undefined : Number(rewardGold) } : rewardType === 'custom' ? { type: 'custom', text: rewardText } : rewardType === 'hint' ? { type: 'hint', text: rewardTip } : rewardType === 'wiretap' ? { type: 'wiretap', mode: rewardTap } : { type: rewardType };
-    const r = await run(() => post('/api/challenges', { playerId: Number(playerId), text, reward }), master ? 'Memo sent' : 'Sent to the Master for approval');
+    const r = await run(() => post('/api/challenges', { playerId: Number(playerId), text, reward }), 'Memo sent');
     if (r) {
       text = '';
       playerId = '';
       rewardTip = '';
     }
   }
-  // Sub-GM offers: the Master sees the pending ones; a sub-GM sees what is waiting and what was declined.
+  // Offers a sub-GM wrote before challenges stopped needing approval (Nov 28): the Master can still send or decline them.
   const proposals = $derived((gs?.gm?.proposals ?? []).filter((p) => p.status === 'pending' || (!master && p.status === 'declined')));
   const pending = $derived(proposals.filter((p) => p.status === 'pending').length);
   const decide = (p: ChallengeProposal, approve: boolean) =>
@@ -97,7 +97,7 @@
   {/if}
   <label class="field"><span>Challenge</span><textarea rows="3" maxlength="500" bind:value={text} required></textarea></label>
   {#if !master}<p class="small muted">The Master approves your challenge before it goes out.</p>{/if}
-  <div class="actions"><button class="primary" type="submit" disabled={!live}>{master ? 'Send memo' : 'Send to Master'}</button></div>
+  <div class="actions"><button class="primary" type="submit" disabled={!live}>Send memo</button></div>
 </form>
 
 {#if proposals.length}
@@ -156,7 +156,7 @@
             <option value="">Reassign to…</option>
             {#each activePlayers(gs).filter((p) => p.id !== c.playerId) as p (p.id)}<option value={String(p.id)}>{p.displayName}</option>{/each}
           </select>
-          <button disabled={!reassignTo[c.id]} onclick={() => run(() => post(`/api/challenges/${c.id}/reassign`, { playerId: Number(reassignTo[c.id]) }), master ? 'Reassigned' : 'Sent to the Master for approval')}>Reassign</button>
+          <button disabled={!reassignTo[c.id]} onclick={() => run(() => post(`/api/challenges/${c.id}/reassign`, { playerId: Number(reassignTo[c.id]) }), 'Reassigned')}>Reassign</button>
         </div>
       {/if}
     </div>

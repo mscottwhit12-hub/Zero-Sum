@@ -151,7 +151,7 @@ Mirrors the project's Decisions Log. 1–17 come from Phases 0–8; 18–27 were
     - Any GM writes a tip to one player (Notify › Send a tip → phone Messages › Inbox), up to 500 characters.
     - A challenge's "Tip" reward is written when the challenge is sent, before it is accepted; the player reads it only if the challenge succeeds (Challenges › Intel).
     - Gone: automatic tips (game results, quarter-pick streaks, the Minter), buying tips, the re-roll trade-in, tiers, the hint pool. Handicaps send no tips.
-    - A sub-GM's new or reassigned challenge is an **offer**: it waits for the Master's Approve / Decline (Espionage › From sub-GMs).
+    - *(Reversed later on Nov 28, Tate.)* A sub-GM's new or reassigned challenge **goes straight to the player**, like the Master's; no approval step. Offers stored before the change still show under Espionage › From sub-GMs for the Master to send or decline.
 23. **Handicaps** (Master GM only; players never learn they exist; Smash-Bros-style). Details in §6.
     - Auto handicap is a setting, **off by default**, toggled by the Master only.
     - Hourly auto levels: top 50% = 1, bottom 50% = 2–5.

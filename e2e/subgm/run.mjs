@@ -89,26 +89,21 @@ try {
   await jp.page.locator('nav.bottom button', { hasText: 'Challenges' }).click();
   await sleep(800);
   txt = await body(jp.page);
-  R.check(/Assign a covert challenge/.test(txt) && /Send to Master/.test(txt), 'phone', 'sub-GM writes challenges that go to the Master');
+  R.check(/Assign a covert challenge/.test(txt) && /Send memo/.test(txt), 'phone', 'sub-GM writes challenges');
   R.check(/Send a tip/.test(txt), 'phone', 'sub-GM can write and send a tip');
   await T.shot(jp.page, '04-phone-challenges');
-  // A sub-GM's challenge waits for the Master, who approves it from the Challenges screen.
+  // A sub-GM's challenge goes straight to the player, like the Master's (Tate, Nov 28: no approval step).
   await jp.page.locator('select').first().selectOption({ label: ben.name });
   await jp.page.locator('select').nth(1).selectOption('hint');
   await jp.page.getByLabel(/The tip/).fill('Watch the index when a game starts.');
   await jp.page.getByLabel('Challenge').fill('Make Ben laugh during a dice roll.');
-  await jp.page.getByRole('button', { name: 'Send to Master' }).click();
+  await jp.page.getByRole('button', { name: 'Send memo' }).click();
   await sleep(1200);
-  R.check(/Waiting for the Master/.test(await body(jp.page)), 'offers', "the sub-GM sees the offer waiting");
-  R.check(!(await call('GET', '/api/night')).body.gm.challenges.some((c) => /dice roll/.test(c.text)), 'offers', 'nothing sent to Ben yet');
+  R.check((await call('GET', '/api/night')).body.gm.challenges.some((c) => /dice roll/.test(c.text) && c.playerId === ben.id), 'challenges', "the sub-GM's challenge went straight to Ben");
+  R.check(!/Waiting for the Master/.test(await body(jp.page)), 'challenges', 'nothing waits for the Master');
   const mp = await T.gmAt('espionage');
-  R.check(/From sub-GMs/.test(await body(mp)) && /From Jo/.test(await body(mp)), 'offers', 'the Master sees "From sub-GMs" with who wrote it');
-  const ccount = await mp.locator('nav.side button', { hasText: 'Espionage' }).locator('.ncount').textContent().catch(() => '');
-  R.check(Number(ccount) >= 1, 'offers', 'the Master\'s Challenges tab counts the waiting offer', String(ccount));
-  await mp.getByRole('button', { name: 'Approve and send' }).click();
-  await sleep(1200);
-  R.check((await call('GET', '/api/night')).body.gm.challenges.some((c) => /dice roll/.test(c.text) && c.playerId === ben.id), 'offers', 'approved: the challenge went to Ben');
-  await T.shot(mp, '05-master-offers');
+  R.check(!/From sub-GMs/.test(await body(mp)), 'challenges', 'the Master has no approval list');
+  await T.shot(mp, '05-master-challenges');
 
   // ── Master unchanged ─────────────────────────────────────────────
   await T.gmAt('dashboard');

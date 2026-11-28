@@ -1,7 +1,8 @@
 /**
  * Espionage (spec §12).
  *  1. GM secretly assigns a challenge (reward: gold, re-roll, one-time peek, a tip the GM writes now, wiretap, Minter boost,
- *     High Roller betting ticket, or custom). A sub-GM's challenge waits for the Master's approval first (Nov 28).
+ *     High Roller betting ticket, or custom). A sub-GM's challenge goes straight out like the Master's (Tate, Nov 28;
+ *     it briefly waited for the Master's approval earlier that day).
  *  2. TV: anonymous BREAKING "an associate has received a confidential memo".
  *  3. Player gets an encrypted message, decrypts it, accepts or rejects.
  *  4. After a random delay the TV shows "accepted"/"rejected" (still anonymous).
@@ -110,7 +111,6 @@ export function createChallenge(ctx: Ctx, actor: GmAuth, input: { playerId: unkn
   const text = typeof input.text === 'string' ? input.text.trim().slice(0, 500) : '';
   if (!text) throw bad('empty_challenge');
   const reward = normalizeReward(ctx, n, input.reward);
-  if (actor.role !== 'master') return propose(ctx, n, actor, playerId, text, reward, null);
   const id = ctx.db.transaction(() => {
     const id = insert(ctx, n, actor, playerId, text, reward, null);
     audit(ctx, { nightId: n.id, gmId: actor.gmId, action: 'espionage.create', entity: 'challenge', entityId: id, after: { playerId, text, reward } });
@@ -120,7 +120,9 @@ export function createChallenge(ctx: Ctx, actor: GmAuth, input: { playerId: unkn
   return { id };
 }
 
-// ---------------------------------------------------------------- sub-GM offers (Master approves)
+// ---------------------------------------------------------------- old sub-GM offers
+// Sub-GM challenges no longer wait for the Master (Tate, Nov 28). Offers stored before that change can still be sent
+// or declined by the Master, so nothing written on a live night is lost by an update.
 
 interface ProposalRow {
   id: number;
@@ -134,19 +136,6 @@ interface ProposalRow {
   created_at: number;
   decided_at: number | null;
   challenge_id: number | null;
-}
-
-/** A sub-GM's challenge (new or a reassignment) is stored as an offer; nothing reaches the player or the TV yet. */
-function propose(ctx: Ctx, n: NightRow, actor: GmAuth, playerId: number, text: string, reward: Reward, reassignFrom: number | null) {
-  if (reassignFrom != null && ctx.db.prepare("SELECT 1 FROM challenge_proposal WHERE reassign_from = ? AND status = 'pending'").get(reassignFrom))
-    throw conflict('already_offered', 'That challenge is already waiting for the Master.');
-  const r = ctx.db
-    .prepare('INSERT INTO challenge_proposal (night_id, player_id, gm_id, text, reward, reassign_from, created_at) VALUES (?,?,?,?,?,?,?)')
-    .run(n.id, playerId, actor.gmId, text, j.str(reward), reassignFrom, ctx.now());
-  const id = Number(r.lastInsertRowid);
-  audit(ctx, { nightId: n.id, gmId: actor.gmId, action: 'espionage.propose', entity: 'challenge_proposal', entityId: id, after: { playerId, text, reward, reassignFrom } });
-  ctx.bus.refresh(n.id);
-  return { id, pending: true as const };
 }
 
 /** Master: send a sub-GM's offer as written, or decline it. */
@@ -205,7 +194,6 @@ export function reassignChallenge(ctx: Ctx, actor: GmAuth, id: number, playerId:
   const to = Number(playerId);
   if (to === c.player_id) throw bad('same_player');
   if (!ctx.db.prepare('SELECT 1 FROM player WHERE id = ? AND night_id = ? AND left_at IS NULL').get(to, n.id)) throw notFound('player_not_found');
-  if (actor.role !== 'master') return propose(ctx, n, actor, to, c.text, j.parse<Reward>(c.reward, { type: 'custom' }), id);
   const newId = ctx.db.transaction(() => {
     ctx.db.prepare("UPDATE challenge SET status = 'reassigned' WHERE id = ?").run(id);
     const newId = insert(ctx, n, actor, to, c.text, j.parse<Reward>(c.reward, { type: 'custom' }), id);
