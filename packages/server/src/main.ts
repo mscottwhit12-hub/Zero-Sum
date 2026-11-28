@@ -27,7 +27,9 @@ const config: Config = {
 const db = openDb(join(config.dataDir, 'game-night.sqlite'), { backupDir: config.backupDir });
 backupDb(db, config.backupDir!, 'startup');
 const timeScale = parseTimeScale(process.env.ZS_TIME_SCALE);
-const { app, ctx } = await buildApp({ db, config, logger: true, clientDir, now: scaledClock(timeScale) });
+// ZS_TIME_ANCHOR (test only): keep a scaled clock continuous across restarts (restart drills at test speed).
+const anchor = Number(process.env.ZS_TIME_ANCHOR) || undefined;
+const { app, ctx } = await buildApp({ db, config, logger: true, clientDir, now: scaledClock(timeScale, Date.now, anchor) });
 if (timeScale !== 1) app.log.warn(`TEST MODE: ZS_TIME_SCALE=${timeScale}. The server clock runs ${timeScale}x real time. Do not use with a real night.`);
 seedLibraryOnce(ctx, process.env.SAMPLE_LIBRARY ?? fileURLToPath(new URL('../../../assets/sample-library.json', import.meta.url)));
 // Classic games with GM boards (Risk, …): added once, so existing installs get them too.

@@ -44,7 +44,7 @@ export async function startServer(name, { scale = 1, keepData = false } = {}) {
   const port = portSeq++;
   const log = `${dir}/server.log`;
   // s.env: extra environment for the next s.start() (e.g. ZS_BUILD_ID to pretend a new version is live).
-  const s = { dir, port, base: `http://localhost:${port}`, log, proc: null, scale, env: {} };
+  const s = { dir, port, base: `http://localhost:${port}`, log, proc: null, scale, env: {}, anchor: Date.now() };
   s.start = async () => {
     const out = [];
     // A leftover test server on this port (from a crashed run) would answer instead of ours: refuse loudly.
@@ -52,7 +52,7 @@ export async function startServer(name, { scale = 1, keepData = false } = {}) {
     if (taken) throw new Error(`port ${port} is already in use (a leftover test server?). Stop it: pkill -f "packages/server/src/main.ts"`);
     s.proc = spawn('node', ['node_modules/tsx/dist/cli.mjs', 'packages/server/src/main.ts'], {
       cwd: REPO,
-      env: { ...process.env, PORT: String(port), DATA_DIR: `${dir}/data`, MEDIA_DIR: `${dir}/media`, ZS_TIME_SCALE: String(scale), ...(s.env ?? {}) },
+      env: { ...process.env, PORT: String(port), DATA_DIR: `${dir}/data`, MEDIA_DIR: `${dir}/media`, ZS_TIME_SCALE: String(scale), ZS_TIME_ANCHOR: String(s.anchor), ...(s.env ?? {}) },
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: true,
     });

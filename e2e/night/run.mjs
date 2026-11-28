@@ -606,7 +606,7 @@ const field = (async () => {
 })();
 const memos = [];
 const spy = (async () => {
-  const rewards = [{ type: 'gold' }, { type: 'peek' }, { type: 'dead_clue' }, { type: 'reroll' }];
+  const rewards = [{ type: 'gold' }, { type: 'peek' }, { type: 'hint', text: 'DEAD trades thin: a few buyers move it far.' }, { type: 'reroll' }];
   for (const [k, at] of [90, 180, 260, 350].entries()) {
     await until(at);
     const who = pick(P);
