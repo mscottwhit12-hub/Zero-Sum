@@ -191,10 +191,10 @@ Mirrors the project's Decisions Log. 1–17 come from Phases 0–8; 18–27 were
 
 ## 4. Current state and what's next
 
-### Now (Nov 6)
-- Everything up to the table props, table colour, drag-to-turn and the mood rework is on `main` and on the user's server; build history is in **`docs/HISTORY.md`** (§4a–§4t, newest last).
+### Now (Nov 27)
+- Everything up to the table props, table colour, drag-to-turn and the mood rework is on `main` and on the user's server; build history is in **`docs/HISTORY.md`** (§4a–§4v, newest last).
 - Bold items in the Project's QoL list are built and **waiting for the user's check on real devices**.
-- QoL items left to design: **challenges app**, **tax / tax fraud**.
+- Every QoL item is built (tax / tax fraud dropped). Awards built (Nov 27). Next: **simplified sub-GM console** (mockup approved Nov 27).
 - Before editing: `docs/MAP.md` (where things are). After editing: `npm run check` (add `-- --e2e` for the browser set).
 
 ### Immediately next
