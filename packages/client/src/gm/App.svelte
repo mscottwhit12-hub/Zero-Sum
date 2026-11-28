@@ -1,4 +1,5 @@
 <script lang="ts">
+  import UpdateGuard from '@shared/UpdateGuard.svelte';
   import { onDestroy, onMount } from 'svelte';
   import { ApiError, get } from '@shared/api';
   import { t } from '@shared/copy';
@@ -87,7 +88,9 @@
   const claimsWaiting = $derived((gmState?.gm?.challenges ?? []).filter((c) => c.status === 'accepted' && c.claimedAt != null).length);
   /** Awards needing a GM: ties / empty votes once the vote closed, GM awards with no winner. */
   const awardsWaiting = $derived((gmState?.gm?.awards?.results ?? []).filter((r) => r.needsGm && (r.kind === 'gm' ? !!gmState?.gm?.awards?.opened : true)).length);
-  const navCount = (id: string) => (id === 'espionage' ? claimsWaiting : id === 'awards' ? awardsWaiting : 0);
+  /** Sub-GM challenge offers waiting for the Master (counted on the Master's Challenges tab only). */
+  const offersWaiting = $derived(sub ? 0 : (gmState?.gm?.proposals ?? []).filter((p) => p.status === 'pending').length);
+  const navCount = (id: string) => (id === 'espionage' ? claimsWaiting + offersWaiting : id === 'awards' ? awardsWaiting : 0);
   const moreCount = $derived(NAV.filter((r) => !BAR.some((x) => x.id === r.id)).reduce((n, r) => n + navCount(r.id), 0));
   const NAV_REST = $derived(NAV.filter((r) => !isMain(r)));
   /** Phone bottom bar: board tabs first, then field actions, four buttons in all; everything else under More. */
@@ -172,6 +175,7 @@
 </script>
 
 <Toasts />
+<UpdateGuard />
 
 {#if phase === 'loading'}
   <p class="muted center">Loading…</p>
@@ -210,7 +214,7 @@
       {:else if route === 'games'}<Games gs={gmState} {whoami} onresult={openWizard} />
       {:else if route === 'players'}<Players gs={gmState} {whoami} />
       {:else if route === 'mood'}<Mood gs={gmState} master={!sub} />
-      {:else if route === 'espionage'}<Espionage gs={gmState} />
+      {:else if route === 'espionage'}<Espionage gs={gmState} master={!sub} />
       {:else if route === 'awards'}<AwardsScreen gs={gmState} />
       {:else if route === 'notify'}<Notify gs={gmState} />
       {:else if route === 'chats'}<Chats gs={gmState} />

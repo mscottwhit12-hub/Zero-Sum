@@ -1,0 +1,20 @@
+# Update drill only (e2e/update/drill.sh): this sandbox has no Docker Hub or apt, so the image is built from a local
+# base (gn-drill-base) and the host's node_modules (build context "deps"). The runtime layout, entrypoint, user,
+# label and command match ../../Dockerfile, so scripts/update.sh drives it exactly like the real one.
+FROM gn-drill-base:1 AS build
+WORKDIR /app
+COPY --from=deps . /app/node_modules
+COPY . .
+RUN npm run build && rm -rf packages/*/test packages/sim/reports
+
+FROM gn-drill-base:1
+WORKDIR /app
+ARG GIT_COMMIT=unknown
+LABEL org.opencontainers.image.revision=$GIT_COMMIT
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=8080 DATA_DIR=/data MEDIA_DIR=/media
+COPY --from=build /app /app
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh && mkdir -p /data /media && chown node:node /data /media
+EXPOSE 8080
+ENTRYPOINT ["entrypoint.sh"]
+CMD ["node", "node_modules/tsx/dist/cli.mjs", "packages/server/src/main.ts"]

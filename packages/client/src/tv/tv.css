@@ -309,3 +309,8 @@ html, body { margin: 0; background: radial-gradient(120% 70% at 50% 0, #1a2a24, 
 @keyframes tvfloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.9rem); } }
 @media (prefers-reduced-motion: reduce) { .tvroot .callout .ringing, .tvroot .callout h2.float, .tvroot .callout .float2 { animation: none; } }
 .tvroot .plan .body[style*="background:"] .cnt { color: inherit; opacity: 0.8; }
+
+/* After an update reload the browser may need one click to resume sound: make the button hard to miss. */
+.tvroot button.resume { background: var(--accent, #c9a227); color: #111; font-weight: 700; animation: tv-resume-pulse 1.6s ease-in-out infinite; }
+@keyframes tv-resume-pulse { 50% { filter: brightness(1.25); } }
+@media (prefers-reduced-motion: reduce) { .tvroot button.resume { animation: none; } }

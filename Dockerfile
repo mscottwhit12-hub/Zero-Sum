@@ -20,6 +20,9 @@ RUN npm run build \
 
 FROM node:22-bookworm-slim
 WORKDIR /app
+# Which commit this image runs (scripts/update.sh passes it; used to skip no-op updates and for --rollback).
+ARG GIT_COMMIT=unknown
+LABEL org.opencontainers.image.revision=$GIT_COMMIT
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=8080 \

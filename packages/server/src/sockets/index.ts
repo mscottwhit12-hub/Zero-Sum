@@ -51,6 +51,8 @@ export function attachSockets(ctx: Ctx, server: HttpServer): { io: Server; bus: 
 
   io.on('connection', (socket: Socket) => {
     const role = socket.data.role as Role;
+    // Which version is live: an open screen with an older bundle reloads itself when safe (live-update safety).
+    socket.emit('server:hello', { build: ctx.config.buildId ?? null });
     if (role.kind === 'gm') {
       // A remotely paused GM device only gets the public (TV-style) view.
       // Masters and sub-GMs get different GM state (sub-GMs: the simplified console's view, see subGmView).

@@ -48,7 +48,7 @@ try {
   const night = await api(jo.req, s.base, 'GET', '/api/night');
   R.check(Array.isArray(night.body.gm.ledger) && night.body.gm.ledger.length === 0 && night.body.gm.awards === null, 'privacy', 'no ledger or awards in the sub-GM view');
   // master-only refused
-  for (const [url, bd] of [['/api/tips', { playerId: ann.id, tier: 'common' }], ['/api/awards/pick', { awardId: 'jd-guy', playerId: ann.id }], ['/api/night/adjustments', { playerId: ann.id, gold: 1, reason: 'x' }]]) {
+  for (const [url, bd] of [['/api/awards/pick', { awardId: 'jd-guy', playerId: ann.id }], ['/api/night/adjustments', { playerId: ann.id, gold: 1, reason: 'x' }]]) {
     const r = await api(jo.req, s.base, 'POST', url, bd);
     R.check(r.status === 403, 'perm', `${url} refused for a sub-GM`, String(r.status));
   }
@@ -88,14 +88,32 @@ try {
   await T.shot(jp.page, '03-phone-desk');
   await jp.page.locator('nav.bottom button', { hasText: 'Challenges' }).click();
   await sleep(800);
-  R.check(/Assign a covert challenge/.test(await body(jp.page)), 'phone', 'sub-GM can send challenges');
+  txt = await body(jp.page);
+  R.check(/Assign a covert challenge/.test(txt) && /Send to Master/.test(txt), 'phone', 'sub-GM writes challenges that go to the Master');
+  R.check(/Send a tip/.test(txt), 'phone', 'sub-GM can write and send a tip');
   await T.shot(jp.page, '04-phone-challenges');
+  // A sub-GM's challenge waits for the Master, who approves it from the Challenges screen.
+  await jp.page.locator('select').first().selectOption({ label: ben.name });
+  await jp.page.locator('select').nth(1).selectOption('hint');
+  await jp.page.getByLabel(/The tip/).fill('Watch the index when a game starts.');
+  await jp.page.getByLabel('Challenge').fill('Make Ben laugh during a dice roll.');
+  await jp.page.getByRole('button', { name: 'Send to Master' }).click();
+  await sleep(1200);
+  R.check(/Waiting for the Master/.test(await body(jp.page)), 'offers', "the sub-GM sees the offer waiting");
+  R.check(!(await call('GET', '/api/night')).body.gm.challenges.some((c) => /dice roll/.test(c.text)), 'offers', 'nothing sent to Ben yet');
+  const mp = await T.gmAt('espionage');
+  R.check(/From sub-GMs/.test(await body(mp)) && /From Jo/.test(await body(mp)), 'offers', 'the Master sees "From sub-GMs" with who wrote it');
+  const ccount = await mp.locator('nav.side button', { hasText: 'Espionage' }).locator('.ncount').textContent().catch(() => '');
+  R.check(Number(ccount) >= 1, 'offers', 'the Master\'s Challenges tab counts the waiting offer', String(ccount));
+  await mp.getByRole('button', { name: 'Approve and send' }).click();
+  await sleep(1200);
+  R.check((await call('GET', '/api/night')).body.gm.challenges.some((c) => /dice roll/.test(c.text) && c.playerId === ben.id), 'offers', 'approved: the challenge went to Ben');
+  await T.shot(mp, '05-master-offers');
 
   // ── Master unchanged ─────────────────────────────────────────────
   await T.gmAt('dashboard');
   const mnav = await T.gm.page.locator('nav.side button').allTextContents();
   R.check(mnav.some((x) => /Settings/.test(x)) && mnav.some((x) => /Awards/.test(x)), 'master', 'Master still sees every screen');
-  void ben;
 } catch (e) {
   R.bug('harness', 'crashed', e.stack);
 } finally {

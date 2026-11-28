@@ -20,6 +20,7 @@
   import Challenges from './apps/Challenges.svelte';
   import Awards from './apps/Awards.svelte';
   import PhoneFinale from './PhoneFinale.svelte';
+  import UpdateGuard from '@shared/UpdateGuard.svelte';
   import CatanApp from './apps/CatanApp.svelte';
   import { minterBrand } from './fun/minter/themes.svelte';
   import { FUN_APPS } from './fun';
@@ -38,7 +39,18 @@
   let s = $state<PlayerState | null>(null);
   let connected = $state(false);
   let unsub: (() => void)[] = [];
-  let app = $state<string | null>(null);
+  /** After an update reload, reopen the app that was on screen (UpdateGuard saves it). */
+  function resumeApp(): string | null {
+    try {
+      const a = sessionStorage.getItem('gn_resume_app');
+      sessionStorage.removeItem('gn_resume_app');
+      return a || null;
+    } catch {
+      return null;
+    }
+  }
+  const resumedApp = resumeApp();
+  let app = $state<string | null>(resumedApp);
   // Home-screen pages: home, and the leaderboard one swipe to the right (like the Today view on a real phone).
   let page = $state<'home' | 'board'>('home');
   let dragX = $state(0);
@@ -162,7 +174,8 @@
     const tok = deviceToken();
     // A different account (or none) on this phone: start on the home screen, never inside the last account's app.
     if (tok !== routedAs) {
-      app = null;
+      // (First boot after an update reload keeps the app that was open; any other account change goes home.)
+      if (!(routedAs === null && resumedApp && tok)) app = null;
       routedAs = tok;
     }
     if (tok) {
@@ -386,6 +399,7 @@
   <!-- The background bar lines live here, fixed, so app open/close zooms never scale, fade or cut them. -->
   <div class="bars" aria-hidden="true"></div>
   <Toasts />
+  <UpdateGuard onreload={() => sessionStorage.setItem('gn_resume_app', app ?? '')} />
   <div class="rotate">{t('phone.rotate')}</div>
 
   {#if phase === 'boot'}

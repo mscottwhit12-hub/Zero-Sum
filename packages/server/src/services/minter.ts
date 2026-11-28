@@ -21,7 +21,6 @@ import {
   tierCost,
   type MinterState,
 } from '@gn/engine';
-import { hintsForMinter } from './hints';
 import { j } from '../db';
 import { conflict, type Ctx } from '../context';
 import { currentNight, nightMs, nightSettings, type NightRow, type PlayerRow } from './state';
@@ -132,8 +131,6 @@ export function minterSync(ctx: Ctx, player: PlayerRow, input: { buys?: unknown 
   const r = applyMinterSync(s, { buys }, since(clock, now), { active: running(n) });
   save(ctx, player.id, n.id, r.state, now);
   scheduleLeaderboard(ctx, n.id);
-  const firsts = Object.keys(r.state.tiers).filter((t) => ((r.state.tiers as Record<string, number>)[t] ?? 0) > 0 && !(((s.tiers as Record<string, number>)[t] ?? 0) > 0));
-  if (firsts.length) hintsForMinter(ctx, n, player.id, firsts);
   return { ...view(n, r.state), rejected: r.rejected };
 }
 

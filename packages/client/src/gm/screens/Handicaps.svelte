@@ -44,7 +44,7 @@
     </div>
     <p class="small muted">
       Players never see this. Level 1 = no help. Auto (when on) re-checks every {h.intervalMinutes} min: top half stay at 1, the bottom half get 2–5.
-      Your +/− sits on top of the auto level and the auto never removes it. Help arrives as anonymous gifts and tips; anything already given stays.
+      Your +/− sits on top of the auto level and the auto never removes it. Help arrives as anonymous gold gifts; anything already given stays.
       {#if h.autoEnabled}Next check at {clock(h.nextEvalNms)}.{/if}
     </p>
     <div class="scroll-x">

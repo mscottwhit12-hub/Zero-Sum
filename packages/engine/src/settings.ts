@@ -203,31 +203,6 @@ export interface Settings {
     pauseMultiplier: number;
     tvCrawlMinutes: number;
   };
-  hints: {
-    /** Master switch for all hint rewards. */
-    enabled: boolean;
-    games: {
-      /** Winners and last places of qualifying games get a tip. */
-      win: boolean;
-      lastPlace: boolean;
-      /** Minimum length with 4+ players / with 2–3 players. */
-      minMinutesLarge: number;
-      minMinutesSmall: number;
-      /** Longer than this → rarer tip; longer than rarestMinutes → rarest tip. */
-      rarerMinutes: number;
-      rarestMinutes: number;
-    };
-    /** Two correct quarter picks in a row → a rarer tip. */
-    streak: boolean;
-    /** First Server Rack / Data Center / Orbital Array in the NFT Minter → common / rarer / rarest tip. */
-    minter: boolean;
-    /** Players may buy tips with gold (off by default). Prices in gold per tier. */
-    buy: { enabled: boolean; priceCommon: number; priceRarer: number; priceRarest: number };
-    /** Trade an unused re-roll token for a common tip, at most once per cooldown (night minutes). */
-    rerollTradeIn: { enabled: boolean; cooldownMinutes: number };
-    /** Gold-equivalent value of a tip per tier (used by handicaps). */
-    value: { common: number; rarer: number; rarest: number };
-  };
   handicap: {
     /** Automatic handicap (Master only). Off by default; manual levels work either way. */
     autoEnabled: boolean;
@@ -318,15 +293,6 @@ export const DEFAULT_SETTINGS: Settings = {
   awards: { voteMinutes: 5 },
   finale: { collapseSeconds: 10, podiumStepSeconds: 5, recapSlideSeconds: 8 },
   minter: { pauseMultiplier: 2, tvCrawlMinutes: 10 },
-  hints: {
-    enabled: true,
-    games: { win: true, lastPlace: true, minMinutesLarge: 15, minMinutesSmall: 30, rarerMinutes: 90, rarestMinutes: 240 },
-    streak: true,
-    minter: true,
-    buy: { enabled: false, priceCommon: 5, priceRarer: 10, priceRarest: 20 },
-    rerollTradeIn: { enabled: true, cooldownMinutes: 120 },
-    value: { common: 2, rarer: 4, rarest: 8 },
-  },
   handicap: { autoEnabled: false, intervalMinutes: 60, gainByLevel: [0, 0.05, 0.12, 0.2, 0.3], goldShare: 0.3, idlePenaltyLevels: 1 },
 };
 
@@ -459,12 +425,6 @@ export function validateSettings(s: Settings): SettingsIssue[] {
   pos(s.finale.recapSlideSeconds, 'finale.recapSlideSeconds');
   need(s.minter.pauseMultiplier >= 1, 'minter.pauseMultiplier', 'must be ≥ 1');
   pos(s.minter.tvCrawlMinutes, 'minter.tvCrawlMinutes');
-  const hg = s.hints.games;
-  for (const k of ['minMinutesLarge', 'minMinutesSmall', 'rarerMinutes', 'rarestMinutes'] as const) nonNeg(hg[k], `hints.games.${k}`);
-  need(hg.rarestMinutes >= hg.rarerMinutes, 'hints.games.rarestMinutes', 'must be ≥ rarerMinutes');
-  for (const k of ['priceCommon', 'priceRarer', 'priceRarest'] as const) pos(s.hints.buy[k], `hints.buy.${k}`);
-  nonNeg(s.hints.rerollTradeIn.cooldownMinutes, 'hints.rerollTradeIn.cooldownMinutes');
-  for (const k of ['common', 'rarer', 'rarest'] as const) pos(s.hints.value[k], `hints.value.${k}`);
   pos(s.handicap.intervalMinutes, 'handicap.intervalMinutes');
   need(Array.isArray(s.handicap.gainByLevel) && s.handicap.gainByLevel.length === 5 && s.handicap.gainByLevel.every((x) => x >= 0 && x <= 2), 'handicap.gainByLevel', 'five fractions, 0–2');
   frac(s.handicap.goldShare, 'handicap.goldShare');

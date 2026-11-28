@@ -22,7 +22,6 @@ export * from './market/tick';
 export * from './market/trade';
 export * from './market/live';
 export * from './minter';
-export * from './hints';
 export * from './handicap';
 export * from './betting';
 export * from './props';

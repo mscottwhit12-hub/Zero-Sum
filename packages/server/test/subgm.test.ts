@@ -27,7 +27,6 @@ describe('sub-GM console', () => {
 
     // Master-only now
     for (const [url, body] of [
-      ['/api/tips', { playerId: a.id, tier: 'common' }],
       ['/api/notifications', { playerId: a.id, text: 'hi' }],
       ['/api/awards/pick', { awardId: 'jd-guy', playerId: a.id }],
       ['/api/night/adjustments', { playerId: a.id, gold: 1, reason: 'x' }],

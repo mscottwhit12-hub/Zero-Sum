@@ -1,4 +1,5 @@
 <script lang="ts">
+  import UpdateGuard from '@shared/UpdateGuard.svelte';
   /**
    * Main Screen TV (/display). Placeholder broadcast layout (decision: keep visuals bland):
    * headline bar, standings, now playing, rotating panels (schedule / market / full floor / each seated table / minters),
@@ -52,9 +53,29 @@
   // Music (tag pools, shuffle, crossfade, ducking) lives in ./music.ts; it reports each track it starts so the GM console can show it.
   const music = new MusicPlayer((trackId) => live.socket.emit('music:now', { trackId }));
   function enableAudio() {
-    actx = new AudioContext();
+    actx = actx ?? new AudioContext();
+    void actx.resume?.().catch(() => {});
     audioOn = true;
+    resumeAsked = false;
     music.enable();
+  }
+  // After an update reload, turn sound back on by itself when the browser allows it; otherwise ask for one click.
+  let resumeAsked = $state(false);
+  try {
+    if (sessionStorage.getItem('gn_tv_audio') === '1') {
+      sessionStorage.removeItem('gn_tv_audio');
+      const probe = new AudioContext();
+      if (probe.state === 'running') {
+        actx = probe;
+        audioOn = true;
+        queueMicrotask(() => music.enable());
+      } else {
+        void probe.close();
+        resumeAsked = true;
+      }
+    }
+  } catch {
+    /* no sound memory: the usual Enable audio button */
   }
   function playSound(d: { cue?: string; url?: string | null }) {
     if (!audioOn) return;
@@ -209,6 +230,7 @@
   $effect(() => () => music.destroy());
 </script>
 
+<UpdateGuard onreload={() => audioOn && sessionStorage.setItem('gn_tv_audio', '1')} />
 <div class="tvroot">
 
 {#if booting}
@@ -232,7 +254,7 @@
           <span class="clock">{clock(nightNow(s.night, now))}</span>
         {/if}
         <span class="dot" style="background:{connected ? 'var(--good)' : 'var(--bad)'}"></span>
-        {#if !audioOn}<button onclick={enableAudio}>Enable audio</button>{/if}
+        {#if !audioOn}<button class:resume={resumeAsked} onclick={enableAudio}>{resumeAsked ? 'Click to resume sound' : 'Enable audio'}</button>{/if}
       </div>
     </header>
 

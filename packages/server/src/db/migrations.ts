@@ -671,4 +671,25 @@ export const MIGRATIONS: string[] = [
     PRIMARY KEY (night_id, award_id)
   );
   `,
+  /* 30 — GM-written tips (no pool, no tiers: hint_grant.text holds the words; old columns kept for old nights);
+     sub-GM challenge offers waiting for the Master; live-update safety (server heartbeat so downtime is excluded
+     from the night clock, and why a pause span exists). */ `
+  ALTER TABLE hint_grant ADD COLUMN text TEXT;
+  CREATE TABLE challenge_proposal (
+    id INTEGER PRIMARY KEY,
+    night_id INTEGER NOT NULL REFERENCES night(id),
+    player_id INTEGER NOT NULL REFERENCES player(id),
+    gm_id INTEGER REFERENCES game_master(id),
+    text TEXT NOT NULL,
+    reward TEXT NOT NULL,
+    reassign_from INTEGER REFERENCES challenge(id),
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','declined')),
+    created_at INTEGER NOT NULL,
+    decided_at INTEGER,
+    decided_by INTEGER REFERENCES game_master(id),
+    challenge_id INTEGER REFERENCES challenge(id)
+  );
+  ALTER TABLE night ADD COLUMN alive_at INTEGER;
+  ALTER TABLE night_pause ADD COLUMN reason TEXT;
+  `,
 ];

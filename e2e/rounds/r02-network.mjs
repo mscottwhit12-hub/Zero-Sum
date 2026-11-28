@@ -17,7 +17,7 @@ try {
   const g = (await api(gm.req, s.base, 'POST', '/api/games', { name: 'Cards', participants: ps.map((p) => p.id), leadMode: 'manual' })).body.game;
   await api(gm.req, s.base, 'POST', `/api/games/${g.id}/start`);
   await api(gm.req, s.base, 'POST', '/api/notifications', { to: { all: true }, message: 'Pizza is here' });
-  await api(gm.req, s.base, 'POST', '/api/tips', { playerId: ps[0].id, tier: 'common' });
+  await api(gm.req, s.base, 'POST', '/api/tips', { playerId: ps[0].id, text: 'Watch the index.' });
   await sleep(4000);
   // Tapping while offline should fail gracefully.
   await openApp(ps[0].page, 'Market').catch(() => {});

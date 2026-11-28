@@ -1,5 +1,14 @@
 import { io, type Socket } from 'socket.io-client';
-import { writable, type Readable } from 'svelte/store';
+import { derived, writable, type Readable } from 'svelte/store';
+
+/** This bundle's id ('dev' outside a build, e.g. in unit tests). */
+export const MY_BUILD = typeof __BUILD_ID__ !== 'undefined' ? __BUILD_ID__ : 'dev';
+/** Live-update safety: the server's build id (from its hello), whether it said it is restarting, and the link state. */
+export const serverBuild = writable<string | null>(null);
+export const restarting = writable(false);
+export const linkUp = writable(false);
+/** A newer version is live on the server: this screen should reload when it's safe (see UpdateGuard). */
+export const updateReady: Readable<boolean> = derived(serverBuild, (b) => b != null && MY_BUILD !== 'dev' && b !== MY_BUILD);
 
 export type Role = 'gm' | 'tv' | 'player';
 
@@ -18,8 +27,17 @@ export function connectLive<T extends object>(role: Role, auth: Record<string, u
   const state = writable<T | null>(null);
   const connected = writable(false);
   const socket = io({ path: '/socket.io', auth: { role, ...auth }, transports: ['websocket', 'polling'] });
-  socket.on('connect', () => connected.set(true));
-  socket.on('disconnect', () => connected.set(false));
+  socket.on('connect', () => {
+    connected.set(true);
+    linkUp.set(true);
+    restarting.set(false);
+  });
+  socket.on('disconnect', () => {
+    connected.set(false);
+    linkUp.set(false);
+  });
+  socket.on('server:hello', (d: { build?: string | null }) => serverBuild.set(d?.build ?? null));
+  socket.on('server:restarting', () => restarting.set(true));
   socket.on('snapshot', (s: T) => state.set(s));
   socket.on('state:update', (u: Partial<T>) => state.update((cur) => (cur ? mergeUpdate(cur, u) : (u as T))));
   // Players: private `me` updates live in the same store so later public updates don't revert them.

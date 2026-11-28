@@ -77,7 +77,7 @@ try {
     { scoring: { placementMults: 'lots' } },
     { scoring: { placementMults: [1, 'x'] } },
     { handicap: { gainByLevel: [0, 0.1] } },
-    { hints: { buy: { priceCommon: 0 } } },
+    { espionage: { goldReward: 'lots' } },
     { market: null },
     [1, 2, 3],
     { __proto__: { polluted: true }, market: { feeFrac: 0.04 } },

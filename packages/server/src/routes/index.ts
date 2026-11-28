@@ -3,7 +3,7 @@ import { castAwardVote, pickAward } from '../services/awards';
 import { checkAttempts, noteAttempt } from '../auth/attempts';
 import { controlFinale } from '../services/finaleControl';
 import type { FastifyInstance } from 'fastify';
-import { buyHint, gmSendHint, readHint, tradeRerollForHint } from '../services/hints';
+import { gmSendHint, readHint } from '../services/hints';
 import { readGift, setHandicapOffset } from '../services/handicap';
 import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { join as joinPath } from 'node:path';
@@ -30,7 +30,7 @@ import { zip } from '../services/zip';
 import { getNight, type PlayerRow } from '../services/state';
 import { CSV_KINDS, exportNightCsv, exportNightJson, listNights } from '../services/exports';
 import { replayFinale, skipFinale } from '../services/night';
-import { createChallenge, readChallenge, reassignChallenge, resolveChallenge, respondChallenge, usePeek, claimChallenge, notYetChallenge } from '../services/espionage';
+import { createChallenge, decideProposal, readChallenge, reassignChallenge, resolveChallenge, respondChallenge, usePeek, claimChallenge, notYetChallenge } from '../services/espionage';
 import { audit, auditNames, auditTail } from '../services/audit';
 import {
   createSubGm,
@@ -354,12 +354,6 @@ export function registerPlayerRoutes(app: FastifyInstance, ctx: Ctx) {
     readGift(ctx, p.id, p.night_id, Number(req.params.id));
     return { ok: true };
   });
-  app.post('/api/me/tips/buy', async (req) => {
-    const p = device(req);
-    const st = computeNightState(ctx, p.night_id)!;
-    return buyHint(ctx, p, { tier: b(req.body).tier, cashH: st.ledger.get(String(p.id))?.cashH ?? 0 });
-  });
-  app.post('/api/me/tips/trade-reroll', async (req) => tradeRerollForHint(ctx, device(req)));
   app.post<Id>('/api/me/challenges/:id/respond', async (req) => respondChallenge(ctx, device(req), Number(req.params.id), b(req.body).accept === true));
   app.post('/api/me/awards/vote', async (req) => castAwardVote(ctx, device(req), b(req.body).awardId, b(req.body).targetId));
   app.post('/api/awards/pick', async (req) => pickAward(ctx, requireGm(ctx, req, { master: true }), b(req.body).awardId, b(req.body).playerId ?? null, b(req.body).reset === true));
@@ -391,8 +385,11 @@ export function registerPlayerRoutes(app: FastifyInstance, ctx: Ctx) {
   app.post<Id>('/api/securities/:id/relist', async (req) => relistSecurity(ctx, requireGm(ctx, req, { master: true }), decodeURIComponent(req.params.id)));
   app.patch<Id>('/api/securities/:id/offset', async (req) => setOffset(ctx, requireGm(ctx, req, { master: true }), decodeURIComponent(req.params.id), b(req.body).offset));
   app.post('/api/challenges', async (req) => createChallenge(ctx, requireGm(ctx, req), b(req.body) as never));
-  app.post('/api/tips', async (req) => gmSendHint(ctx, requireGm(ctx, req, { master: true }), b(req.body)));
+  // Any GM writes and sends a tip (Nov 28: sub-GMs too).
+  app.post('/api/tips', async (req) => gmSendHint(ctx, requireGm(ctx, req), b(req.body)));
   app.patch<Id>('/api/handicap/:id', async (req) => setHandicapOffset(ctx, requireGm(ctx, req, { master: true }), Number(req.params.id), b(req.body)));
+  // A sub-GM's challenge offer: the Master sends it as written or declines it.
+  app.post<Id>('/api/challenges/proposals/:id/decide', async (req) => decideProposal(ctx, requireGm(ctx, req, { master: true }), Number(req.params.id), b(req.body).approve === true));
   app.post<Id>('/api/challenges/:id/reassign', async (req) => reassignChallenge(ctx, requireGm(ctx, req), Number(req.params.id), b(req.body).playerId));
   app.post<Id>('/api/challenges/:id/resolve', async (req) => resolveChallenge(ctx, requireGm(ctx, req), Number(req.params.id), b(req.body).success === true));
   app.post<Id>('/api/challenges/:id/not-yet', async (req) => notYetChallenge(ctx, requireGm(ctx, req), Number(req.params.id)));

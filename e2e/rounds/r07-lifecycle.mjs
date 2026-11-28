@@ -105,7 +105,7 @@ try {
   // 6. Trades / votes / tips after End are refused cleanly.
   const late = await dev(ps[1], s, 'POST', '/api/trade/buy', { securityId: 'index', gold: 2 });
   R.check(late.status >= 400 && late.status < 500, 'end', 'trading after End is refused', JSON.stringify(late.body));
-  const lateTip = await api(gm.req, s.base, 'POST', '/api/tips', { playerId: ids[0], tier: 'common' });
+  const lateTip = await api(gm.req, s.base, 'POST', '/api/tips', { playerId: ids[0], text: 'After the end' });
   R.check(lateTip.status >= 400 && lateTip.status < 500, 'end', 'sending a tip after End is refused cleanly', JSON.stringify(lateTip.body));
   // 7. Archive, start a new night; last night's phones and TV.
   const ar = await api(gm.req, s.base, 'POST', '/api/night/archive');

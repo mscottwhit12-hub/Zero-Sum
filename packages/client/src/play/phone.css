@@ -155,7 +155,7 @@ html, body { margin: 0; background: radial-gradient(120% 70% at 50% 0, #1a2a24, 
 .phone .gen .more { min-height: 44px; }
 
 /* messages */
-.phone .tipc { border: 1px solid var(--line); border-left: 4px solid var(--accent); background: var(--panel); border-radius: 14px; padding: 0.7rem 0.9rem; margin-bottom: 0.6rem; display: flex; flex-direction: column; gap: 0.3rem; align-items: flex-start; }
+.phone .tipc { border: 1px solid var(--line); border-left: 4px solid var(--accent); background: var(--panel); border-radius: 14px; padding: 0.7rem 0.9rem; margin-bottom: 0.6rem; display: flex; flex-direction: column; gap: 0.3rem; align-items: flex-start; overflow-wrap: anywhere; white-space: pre-line; }
 .phone button.tipc { width: 100%; text-align: left; min-height: 0; font: inherit; color: inherit; border-color: var(--line); border-left-color: var(--accent); }
 .phone .tipc.rd, .phone button.tipc.rd { border-left-color: var(--muted); }
 .phone .tipc.memo { border-style: dashed; border-left-style: solid; }

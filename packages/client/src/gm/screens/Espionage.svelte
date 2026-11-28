@@ -1,10 +1,12 @@
 <script lang="ts">
   import { post } from '@shared/api';
   import { run } from '@shared/ui';
-  import type { GmChallenge, GmState, RewardType } from '@shared/types';
+  import type { ChallengeProposal, GmChallenge, GmState, Reward, RewardType } from '@shared/types';
   import { activePlayers, playerName } from '../lib';
+  import SendTip from './SendTip.svelte';
 
-  let { gs }: { gs: GmState | null } = $props();
+  /** `master` false = a sub-GM: their challenges go to the Master for approval first (Nov 28). */
+  let { gs, master = true }: { gs: GmState | null; master?: boolean } = $props();
   const live = $derived(gs?.night?.status === 'live' || gs?.night?.status === 'paused');
   const defaultGold = $derived(((gs?.gm?.settings.resolved as { espionage?: { goldReward: number } } | undefined)?.espionage?.goldReward) ?? 3);
 
@@ -13,14 +15,13 @@
   let rewardType = $state<RewardType>('gold');
   let rewardGold = $state<number | ''>('');
   let rewardText = $state('');
-  let rewardTier = $state<'common' | 'rarer' | 'rarest'>('common');
+  let rewardTip = $state('');
   let rewardTap = $state<'any' | 'pair'>('any');
   const REWARDS: { id: RewardType; label: string }[] = [
     { id: 'gold', label: 'Gold' },
     { id: 'reroll', label: 'Re-roll' },
     { id: 'peek', label: 'Peek' },
-    { id: 'dead_clue', label: 'Dead-stock clue' },
-    { id: 'hint', label: 'Mechanic tip' },
+    { id: 'hint', label: 'Tip (you write it)' },
     { id: 'wiretap', label: 'Wiretap' },
     { id: 'minter_boost', label: 'NFT Minter ×10 for 5 min' },
     { id: 'high_roller', label: 'High Roller ticket (one 10-gold bet)' },
@@ -28,16 +29,32 @@
   ];
   async function assign(e: Event) {
     e.preventDefault();
-    const reward = rewardType === 'gold' ? { type: 'gold', gold: rewardGold === '' ? undefined : Number(rewardGold) } : rewardType === 'custom' ? { type: 'custom', text: rewardText } : rewardType === 'hint' ? { type: 'hint', tier: rewardTier } : rewardType === 'wiretap' ? { type: 'wiretap', mode: rewardTap } : { type: rewardType };
-    const r = await run(() => post('/api/challenges', { playerId: Number(playerId), text, reward }), 'Memo sent');
+    const reward = rewardType === 'gold' ? { type: 'gold', gold: rewardGold === '' ? undefined : Number(rewardGold) } : rewardType === 'custom' ? { type: 'custom', text: rewardText } : rewardType === 'hint' ? { type: 'hint', text: rewardTip } : rewardType === 'wiretap' ? { type: 'wiretap', mode: rewardTap } : { type: rewardType };
+    const r = await run(() => post('/api/challenges', { playerId: Number(playerId), text, reward }), master ? 'Memo sent' : 'Sent to the Master for approval');
     if (r) {
       text = '';
       playerId = '';
+      rewardTip = '';
     }
   }
+  // Sub-GM offers: the Master sees the pending ones; a sub-GM sees what is waiting and what was declined.
+  const proposals = $derived((gs?.gm?.proposals ?? []).filter((p) => p.status === 'pending' || (!master && p.status === 'declined')));
+  const pending = $derived(proposals.filter((p) => p.status === 'pending').length);
+  const decide = (p: ChallengeProposal, approve: boolean) =>
+    run(() => post(`/api/challenges/proposals/${p.id}/decide`, { approve }), approve ? `Sent to ${playerName(gs, p.playerId)}` : 'Declined');
   let reassignTo = $state<Record<number, string>>({});
-  const rewardLabel = (c: GmChallenge) =>
-    c.reward.type === 'gold' ? `${c.reward.gold} gold` : c.reward.type === 'custom' ? `Custom: ${c.reward.text}` : c.reward.type === 'hint' ? `Mechanic tip (${c.reward.tier ?? 'common'})` : c.reward.type === 'high_roller' ? 'High Roller ticket' : REWARDS.find((r) => r.id === c.reward.type)?.label;
+  const rewardLabel = (r: Reward) =>
+    r.type === 'gold'
+      ? `${r.gold} gold`
+      : r.type === 'custom'
+        ? `Custom: ${r.text}`
+        : r.type === 'hint'
+          ? `Tip: “${r.text ?? ''}”`
+          : r.type === 'dead_clue'
+            ? 'Dead-stock clue'
+            : r.type === 'high_roller'
+              ? 'High Roller ticket'
+              : REWARDS.find((x) => x.id === r.type)?.label;
   const STATUS: Record<string, string> = { sent: 'Sent', read: 'Read', accepted: 'Accepted', rejected: 'Rejected', succeeded: 'Success', failed: 'Failed', reassigned: 'Reassigned' };
   const claimed = (c: GmChallenge) => c.status === 'accepted' && c.claimedAt != null;
   // Claims waiting for a GM first, then the rest newest first.
@@ -64,10 +81,6 @@
     </label>
     {#if rewardType === 'gold'}
       <label class="field"><span>Gold</span><input type="number" step="any" min="0.01" max="100" placeholder={String(defaultGold)} bind:value={rewardGold} /></label>
-    {:else if rewardType === 'hint'}
-      <label class="field"><span>Tip tier</span>
-        <select bind:value={rewardTier}><option value="common">Common</option><option value="rarer">Rarer</option><option value="rarest">Rarest</option></select>
-      </label>
     {:else if rewardType === 'wiretap'}
       <label class="field"><span>Wiretap</span>
         <select bind:value={rewardTap}>
@@ -79,9 +92,37 @@
       <label class="field"><span>Custom reward (granted by hand)</span><input maxlength="200" bind:value={rewardText} required /></label>
     {/if}
   </div>
+  {#if rewardType === 'hint'}
+    <label class="field"><span>The tip (they read it only if they succeed)</span><textarea rows="2" maxlength="500" bind:value={rewardTip} required></textarea></label>
+  {/if}
   <label class="field"><span>Challenge</span><textarea rows="3" maxlength="500" bind:value={text} required></textarea></label>
-  <div class="actions"><button class="primary" type="submit" disabled={!live}>Send memo</button></div>
+  {#if !master}<p class="small muted">The Master approves your challenge before it goes out.</p>{/if}
+  <div class="actions"><button class="primary" type="submit" disabled={!live}>{master ? 'Send memo' : 'Send to Master'}</button></div>
 </form>
+
+{#if proposals.length}
+  <section class="panel">
+    <h2>{master ? 'From sub-GMs' : 'Your offers'}{#if pending}<span class="badge live waitn">{pending} waiting</span>{/if}</h2>
+    {#each proposals as p (p.id)}
+      <div class="line">
+        <div class="spread">
+          <strong>{playerName(gs, p.playerId)}</strong>
+          <span class="badge" class:warn={p.status === 'declined'}>{p.status === 'pending' ? (master ? `From ${p.by}` : 'Waiting for the Master') : 'Declined'}</span>
+        </div>
+        <div class="small wrap">{p.text}</div>
+        <div class="small muted wrap">{rewardLabel(p.reward)}{p.reassignFrom ? ' · reassignment' : ''}</div>
+        {#if master && p.status === 'pending'}
+          <div class="actions">
+            <button class="primary" disabled={!live} onclick={() => decide(p, true)}>Approve and send</button>
+            <button onclick={() => decide(p, false)}>Decline</button>
+          </div>
+        {/if}
+      </div>
+    {/each}
+  </section>
+{/if}
+
+{#if !master}<SendTip {gs} />{/if}
 
 <section class="panel">
   <h2>Challenges{#if waiting}<span class="badge live waitn">{waiting} claimed</span>{/if}</h2>
@@ -92,8 +133,8 @@
         <strong>{playerName(gs, c.playerId)}</strong>
         <span class="badge" class:live={c.status === 'accepted'} class:warn={c.status === 'rejected'}>{claimed(c) ? 'Claimed done' : STATUS[c.status]}</span>
       </div>
-      <div class="small">{c.text}</div>
-      <div class="small muted">{rewardLabel(c)}{c.reassignedFrom ? ' · reassigned' : ''}</div>
+      <div class="small wrap">{c.text}</div>
+      <div class="small muted wrap">{rewardLabel(c.reward)}{c.reassignedFrom ? ' · reassigned' : ''}</div>
       {#if claimed(c)}
         <div class="claim small">
           “I did it”{c.claimNote ? `: ${c.claimNote}` : ' (no note)'} · {new Date(c.claimedAt!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
@@ -115,7 +156,7 @@
             <option value="">Reassign to…</option>
             {#each activePlayers(gs).filter((p) => p.id !== c.playerId) as p (p.id)}<option value={String(p.id)}>{p.displayName}</option>{/each}
           </select>
-          <button disabled={!reassignTo[c.id]} onclick={() => run(() => post(`/api/challenges/${c.id}/reassign`, { playerId: Number(reassignTo[c.id]) }), 'Reassigned')}>Reassign</button>
+          <button disabled={!reassignTo[c.id]} onclick={() => run(() => post(`/api/challenges/${c.id}/reassign`, { playerId: Number(reassignTo[c.id]) }), master ? 'Reassigned' : 'Sent to the Master for approval')}>Reassign</button>
         </div>
       {/if}
     </div>
@@ -128,6 +169,9 @@
   .waitn {
     margin-left: 0.6rem;
     vertical-align: 0.15em;
+  }
+  .wrap {
+    overflow-wrap: anywhere;
   }
   .claim {
     margin-top: 0.3rem;

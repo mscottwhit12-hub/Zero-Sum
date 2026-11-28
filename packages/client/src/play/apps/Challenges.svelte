@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Challenges app: how challenges work, every challenge by state (new, active, waiting for the GM, done, failed,
-   * declined) and Intel, the spy results won as rewards (wiretaps, peeks, market clues), newest first.
+   * declined) and Intel, the spy results won as rewards (wiretaps, peeks, tips the GM wrote), newest first.
    */
   import { copy, t } from '@shared/copy';
   import { run } from '@shared/ui';
@@ -21,7 +21,7 @@
     { key: 'failed', list: all.filter((c) => c.status === 'failed') },
     { key: 'declined', list: all.filter((c) => c.status === 'rejected') },
   ]);
-  const SPY = new Set(['peek', 'wiretap', 'dead_clue']);
+  const SPY = new Set(['peek', 'wiretap', 'dead_clue', 'hint']);
   const intel = $derived(all.filter((c) => c.status === 'succeeded' && SPY.has(c.reward.type)).sort((a, b) => (b.resolvedAt ?? 0) - (a.resolvedAt ?? 0)));
 
   // Encrypted on arrival: tap to "decrypt" (marks read), then accept or decline.
@@ -53,7 +53,6 @@
 
   function rewardText(r: Reward) {
     if (r.type === 'gold') return t('phone.rewards.gold', { gold: r.gold ?? '' });
-    if (r.type === 'hint') return t('phone.rewards.hint', { tier: t(`phone.tip_tiers.${r.tier ?? 'common'}`) });
     if (r.type === 'custom') return t('phone.rewards.custom', { text: r.text ?? '' });
     if (r.type === 'wiretap') return t(r.mode === 'pair' ? 'phone.rewards.wiretap_pair' : 'phone.rewards.wiretap');
     return t(`phone.rewards.${r.type}`);
@@ -124,7 +123,9 @@
 {#each intel as c (c.id)}
   <div class="tipc intel">
     <span class="h">{c.resolvedAt ? time(c.resolvedAt) : ''} · {t('phone.ch.intel_from', { text: short(c.text) })}</span>
-    {#if c.reward.type === 'dead_clue'}
+    {#if c.reward.type === 'hint'}
+      <span class="tiptext">{c.reward.text ?? ''}</span>
+    {:else if c.reward.type === 'dead_clue'}
       <span>{t('phone.dead_clue')}</span>
     {:else if c.wiretap}
       {#if !c.wiretap.result}
@@ -175,6 +176,10 @@
 {/each}
 
 <style>
+  .tiptext {
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+  }
   .how summary {
     cursor: pointer;
     font-weight: 700;

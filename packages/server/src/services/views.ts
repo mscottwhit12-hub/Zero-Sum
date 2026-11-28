@@ -7,7 +7,7 @@
  */
 import { playerBoardGames } from './boards';
 import { capRemainingH, hoursPlayed, positionPrice, sellValueH, type GoldH } from '@gn/engine';
-import { gmHintLog, playerHints, tipShop } from './hints';
+import { gmHintLog, playerHints } from './hints';
 import { handicapGmView, playerGifts } from './handicap';
 import { indexTerms } from './indexTerms';
 import { gameViews, type GameView } from './games';
@@ -20,7 +20,7 @@ import { feedTail } from './feed';
 import { latestMoodTerms, priceHistory } from './market';
 import { voteGmView, voteView } from './votes';
 import { moodGmView, sentNotifications } from './field';
-import { gmChallenges, playerChallenges } from './espionage';
+import { gmChallenges, gmProposals, playerChallenges } from './espionage';
 import { seatingView } from './seating';
 import { boardSettings } from './boards';
 import { chatUnread } from './chat';
@@ -159,7 +159,6 @@ export interface PlayerView extends PublicView {
     /** Anonymous gifts from "another associate". */
     gifts: ReturnType<typeof playerGifts>;
     /** Tip shop: buying (off by default) and re-roll trade-ins. */
-    tipShop: ReturnType<typeof tipShop>;
     boardGames: ReturnType<typeof playerBoardGames>;
     /** Bets between players: open offers, live bets, results, the limit and any High Roller tickets. */
     bets: ReturnType<typeof playerBets>;
@@ -219,7 +218,6 @@ export function playerView(ctx: Ctx, st: NightState, playerId: number, base?: Pu
       challenges: playerChallenges(ctx, playerId, st.night.id),
       tips: playerHints(ctx, st.night, playerId),
       gifts: playerGifts(ctx, st.night.id, playerId),
-      tipShop: tipShop(ctx, st.night, playerId),
       bets: playerBets(ctx, st.night, playerId),
     },
   };
@@ -268,6 +266,8 @@ export interface GmView extends PublicView {
     awards: ReturnType<typeof awardsGmView>;
     mood: ReturnType<typeof moodGmView>;
     challenges: ReturnType<typeof gmChallenges>;
+    /** Sub-GM challenge offers waiting for (or decided by) the Master. */
+    proposals: ReturnType<typeof gmProposals>;
     notifications: ReturnType<typeof sentNotifications>;
     /** Re-roll tokens left per player. */
     rerolls: Record<number, number>;
@@ -323,6 +323,7 @@ export function gmView(ctx: Ctx, st: NightState, base?: PublicView): GmView {
       awards: awardsGmView(ctx, st),
       mood: moodGmView(ctx, st.night),
       challenges: gmChallenges(ctx, st.night.id),
+      proposals: gmProposals(ctx, st.night.id),
       notifications: sentNotifications(ctx, st.night.id),
       rerolls: Object.fromEntries(st.players.map((p) => [p.id, p.reroll_tokens_left])),
       seating: seatingView(ctx, st.night.id),

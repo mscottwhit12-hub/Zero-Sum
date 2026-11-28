@@ -141,12 +141,15 @@ export function describeEntry(e: AuditEntry, names: AuditNames = NO_NAMES): { te
     case 'market.offset': return done(`${w} set the price offset on ${stock(e.entityId)} to ${val(a.offset)} (was ${val(b.offset)})`);
     case 'handicap.offset': return done(`${w} set ${player(e.entityId)}'s handicap offset to ${val(a.offset)} (was ${val(b.offset)})`);
     case 'mood.record': return done(`${w} recorded a mood reading for ${player(e.entityId)}: mood ${a.mood}, self-assessment ${a.self}`);
-    case 'hint.send': return done(`${w} sent ${player(e.entityId)} a ${a.tier} tip`);
+    case 'hint.send': return done(a.text ? `${w} sent ${player(e.entityId)} a tip: “${a.text}”` : `${w} sent ${player(e.entityId)} a ${a.tier} tip`);
     case 'notify.send': {
       const m = /^player:(\d+)$/.exec(String(a.target));
       return done(`${w} sent ${m ? player(m[1]) : 'everyone'} a notice: “${a.message}”`);
     }
     case 'espionage.create': return done(`${w} created an espionage memo for ${player(a.playerId)}`);
+    case 'espionage.propose': return done(`${w} offered ${a.reassignFrom ? 'a reassignment' : 'a challenge'} for ${player(a.playerId)} (waiting for the Master)`);
+    case 'espionage.approve': return done(`${w} approved a sub-GM's challenge`);
+    case 'espionage.decline': return done(`${w} declined a sub-GM's challenge`);
     case 'espionage.reassign': return done(`${w} reassigned an espionage memo to ${player(a.playerId)}`);
     case 'espionage.success': return done(`${w} marked ${player(a.playerId)}'s espionage assignment a success`);
     case 'espionage.fail': return done(`${w} marked ${player(a.playerId)}'s espionage assignment a failure`);

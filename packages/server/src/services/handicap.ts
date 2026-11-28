@@ -2,15 +2,14 @@
  * Handicaps (GM/Master only; players never learn about them). Hourly on the night clock:
  *  - auto level (if handicap.autoEnabled) from net worth, placements and trajectory; top 50% = 1, bottom 50% = 2..5;
  *  - effective = auto + the Master GM's manual offset (the auto level never sees or removes the offset);
- *  - help for the interval: ~30% as an anonymous gold "gift", ~70% as hint credit spent on tips.
+ *  - help for the interval: the gift share (~30%) as an anonymous gold "gift" (the tip share was dropped Nov 28).
  * Help already given always stays. Result corrections re-evaluate levels (no extra help until the next interval).
  */
-import { autoLevels, effectiveLevel, intervalHelpH, projectNightGoldH, spendHintCredit, toH, type HandicapPlayer } from '@gn/engine';
+import { autoLevels, effectiveLevel, intervalHelpH, projectNightGoldH, toH, type HandicapPlayer } from '@gn/engine';
 import { j } from '../db';
 import { bad, conflict, forbidden, notFound, type Ctx } from '../context';
 import { audit } from './audit';
 import type { GmAuth } from './gm';
-import { grantHint } from './hints';
 import { computeNightState, loadResults, nightMs, nightSettings, type NightRow } from './state';
 
 interface EvalRow {
@@ -118,27 +117,19 @@ function evaluate(ctx: Ctx, n: NightRow, trigger: EvalRow['trigger']): void {
       const a = auto.get(p.id)!;
       const o = off.get(p.id) ?? 0;
       const eff = effectiveLevel(a.level, o);
-      const prevCredit = lastEval(ctx, n.id, p.id)?.credit_h ?? 0;
       let giftH = 0;
-      let credit = prevCredit;
+      // No tip share any more (Nov 28): credit and tips stay empty in the log.
+      const credit = 0;
       const tips: string[] = [];
       // Help only on the hourly cadence; never for the very first moments of a late join (they start at 1).
       if (trigger === 'interval' && eff >= 2 && now - prevNms > 0) {
         const base = Math.max(proj.get(p.id) ?? startH, 0.5 * tableAvg);
         const help = intervalHelpH(eff, base, settings, n.length_minutes);
         giftH = help.giftH;
-        credit += help.hintCreditH;
         if (giftH >= 1)
           ctx.db
             .prepare("INSERT INTO adjustment (night_id, player_id, gold_h, reason, kind, gm_id, created_at) VALUES (?,?,?, 'Anonymous gift', 'gift', NULL, ?)")
             .run(n.id, p.id, giftH, wallNow);
-        if (settings.hints.enabled) {
-          const spent = spendHintCredit(credit, settings);
-          spent.tiers.forEach((t, k) => {
-            if (grantHint(ctx, n, p.id, t, 'handicap', `h:${now}:${k}`) != null) tips.push(t);
-          });
-          credit = spent.leftH;
-        }
       }
       ins.run(
         n.id,

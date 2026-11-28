@@ -83,7 +83,7 @@ try {
   await dev(ann, s, 'POST', `/api/me/challenges/${c2}/respond`, { accept: true });
   await dev(ann, s, 'POST', `/api/me/challenges/${c2}/claim`, { note: '' });
   await call('POST', `/api/challenges/${c2}/resolve`, { success: true });
-  const c3 = (await call('POST', '/api/challenges', { playerId: ann.id, text: 'Sit at the poker table.', reward: { type: 'dead_clue' } })).body.id;
+  const c3 = (await call('POST', '/api/challenges', { playerId: ann.id, text: 'Sit at the poker table.', reward: { type: 'hint', text: 'DEAD trades thin: a few buyers move it far.' } })).body.id;
   await dev(ann, s, 'POST', `/api/me/challenges/${c3}/respond`, { accept: true });
   await call('POST', `/api/challenges/${c3}/resolve`, { success: true });
   await sleep(1500);
@@ -91,7 +91,7 @@ try {
   await sleep(700);
   txt = await body(pa);
   R.check(/Intel 2/.test(txt), 'intel', 'Intel lists the 2 spy rewards');
-  R.check(/From: Sit at the poker table\./.test(txt) && /A tip from Logistics/.test(txt), 'intel', 'market clue shown in Intel with its challenge');
+  R.check(/From: Sit at the poker table\./.test(txt) && /DEAD trades thin/.test(txt), 'intel', 'the GM-written tip shows in Intel with its challenge');
   R.check((await pa.getByRole('button', { name: 'Listen in' }).count()) === 1, 'intel', 'unused wiretap has its Listen in button in Intel');
   R.check(/Your reward is under Intel/.test(txt), 'intel', 'the Done card points to Intel');
   await T.shot(pa, '03-phone-intel');

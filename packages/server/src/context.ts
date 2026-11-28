@@ -39,6 +39,10 @@ export interface Config {
   mediaDir: string;
   /** Mark session cookies Secure (only when served over HTTPS). */
   secureCookies: boolean;
+  /** Client bundle id; screens compare it to their own and reload when a new version is live. */
+  buildId?: string | null;
+  /** Where database copies go (live-update safety). */
+  backupDir?: string;
 }
 
 export interface Ctx {

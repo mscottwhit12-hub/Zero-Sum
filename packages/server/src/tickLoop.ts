@@ -9,6 +9,7 @@ import { espionageStep } from './services/espionage';
 import { kingfallStep } from './services/games';
 import { minterAdvanceStep, minterCrawlStep } from './services/minter';
 import { recapStep } from './services/recap';
+import { heartbeat } from './safety';
 
 /**
  * Checks once a second. Ticks the market every `tickSeconds` (wall clock) while the night is live
@@ -29,6 +30,7 @@ export function startTickLoop(ctx: Ctx, intervalMs = 1000): () => void {
 /** One loop step (exported for tests). Returns true if a market tick ran. */
 export function tickOnce(ctx: Ctx): boolean {
   const n = currentNight(ctx);
+  heartbeat(ctx, n);
   if (n && (n.status === 'live' || n.status === 'paused')) minterCrawlStep(ctx, n);
   if (n) minterAdvanceStep(ctx, n);
   if (n && n.status === 'ended') recapStep(ctx, n);

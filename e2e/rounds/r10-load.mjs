@@ -18,7 +18,7 @@ const timed = async (fn) => {
 };
 try {
   const gm = await gmSetup(b, s, R, { viaUi: false });
-  await newNight(gm, s, { length: 480, settings: { handicap: { autoEnabled: true }, hints: { buy: { enabled: true } } } });
+  await newNight(gm, s, { length: 480, settings: { handicap: { autoEnabled: true } } });
   const ph = await gmLogin(b, s, R, 'phone', 'gm-phone');
   const names = ['Ann', 'Ben', 'Cat', 'Dev', 'Eli', 'Fay', 'Gus', 'Hal', 'Ivy', 'Jon', 'Kim', 'Lou', 'Max', 'Nia'];
   const ps = [];

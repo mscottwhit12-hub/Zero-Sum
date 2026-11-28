@@ -2,7 +2,6 @@
  * Handicaps (Smash-style): struggling players get quiet help. Pure maths; the server stores levels and delivers help.
  * Level 1 = none. Top 50% by composite score get level 1; the bottom 50% scale 2..5 by how far they trail the median.
  */
-import type { HintTier } from './hints';
 import type { Settings } from './settings';
 
 export interface HandicapPlayer {
@@ -88,12 +87,12 @@ export function effectiveLevel(auto: number, offset: number): number {
  * Help for one interval at `level`: gain(level) × projected night gold × interval / night length.
  * Projection: stake + (earned − stake) scaled to the full night, floored at half the table's projection.
  */
-export function intervalHelpH(level: number, projectedH: number, settings: Settings, nightMinutes: number): { giftH: number; hintCreditH: number } {
+export function intervalHelpH(level: number, projectedH: number, settings: Settings, nightMinutes: number): { giftH: number } {
   const gain = settings.handicap.gainByLevel[Math.max(1, Math.min(5, level)) - 1] ?? 0;
-  if (gain <= 0 || nightMinutes <= 0) return { giftH: 0, hintCreditH: 0 };
+  if (gain <= 0 || nightMinutes <= 0) return { giftH: 0 };
   const budget = gain * projectedH * (settings.handicap.intervalMinutes / nightMinutes);
-  const giftH = Math.round(budget * settings.handicap.goldShare);
-  return { giftH, hintCreditH: Math.round(budget - giftH) };
+  // Only the gift share arrives; the old tip share was dropped with automatic tips (Nov 28).
+  return { giftH: Math.round(budget * settings.handicap.goldShare) };
 }
 
 export function projectNightGoldH(earnedH: number, stakeH: number, elapsedMin: number, nightMinutes: number): number {
@@ -101,21 +100,3 @@ export function projectNightGoldH(earnedH: number, stakeH: number, elapsedMin: n
   return stakeH + won * (nightMinutes / Math.max(elapsedMin, 30));
 }
 
-/** Spend hint credit (gold hundredths) on tips: the best tier affordable each time. Returns tiers granted and leftover. */
-export function spendHintCredit(creditH: number, settings: Settings): { tiers: HintTier[]; leftH: number } {
-  const v = settings.hints.value;
-  const price: [HintTier, number][] = [
-    ['rarest', v.rarest * 100],
-    ['rarer', v.rarer * 100],
-    ['common', v.common * 100],
-  ];
-  const tiers: HintTier[] = [];
-  let left = creditH;
-  for (let guard = 0; guard < 20; guard++) {
-    const t = price.find(([, c]) => left >= c);
-    if (!t) break;
-    tiers.push(t[0]);
-    left -= t[1];
-  }
-  return { tiers, leftH: left };
-}

@@ -278,7 +278,10 @@ export interface GmExtras {
   music: GmMusic;
   audio: AudioSettings;
   prompts: { closeTradingAt: number | null; endNight: boolean; overrun: { gameId: number; name: string; extendMinutes: number } | null };
-  tips: { id: number; playerId: number; hintId: string; tier: TipTier; source: string; costH: number; nightMs: number; createdAt: number; read: boolean }[];
+  /** Tips sent tonight (GM-written; source 'gm' or 'memo' = a challenge reward). */
+  tips: { id: number; playerId: number; text: string; source: string; gmId: number | null; nightMs: number; createdAt: number; read: boolean }[];
+  /** Sub-GM challenge offers: pending ones wait for the Master. */
+  proposals: ChallengeProposal[];
   /** Every bet tonight. */
   bets: BetInfo[];
   handicap: {
@@ -317,12 +320,11 @@ export interface BetInfo {
   note: string | null;
   createdAt: number;
 }
-export type TipTier = 'common' | 'rarer' | 'rarest';
 export interface Reward {
   type: RewardType;
   gold?: number;
+  /** custom: what the reward is; hint: the tip itself (players get it only once the challenge succeeds) */
   text?: string;
-  tier?: TipTier;
   /** wiretap: one random message from any chat, or between two players the holder picks */
   mode?: 'any' | 'pair';
 }
@@ -347,6 +349,19 @@ export interface WiretapResult {
   thread: { kind: 'dm' | 'group'; name: string | null; members: number[] };
 }
 export type ChallengeStatus = 'sent' | 'read' | 'accepted' | 'rejected' | 'succeeded' | 'failed' | 'reassigned';
+export interface ChallengeProposal {
+  id: number;
+  playerId: number;
+  gmId: number | null;
+  /** The sub-GM who wrote it. */
+  by: string;
+  text: string;
+  reward: Reward;
+  reassignFrom: number | null;
+  status: 'pending' | 'approved' | 'declined';
+  createdAt: number;
+  decidedAt: number | null;
+}
 export interface GmChallenge {
   id: number;
   playerId: number;
@@ -423,9 +438,8 @@ export interface Me {
   challenges: MyChallenge[];
   /** The Q4 awards vote (null until it opens). */
   awards?: { open: boolean; endsNms: number; questions: { awardId: string; myTarget: number | null }[] } | null;
-  tips: { id: number; hintId: string; vars: Record<string, string | number>; createdAt: number; read: boolean }[];
+  tips: { id: number; text: string; createdAt: number; read: boolean }[];
   gifts: { id: number; goldH: number; createdAt: number; read: boolean }[];
-  tipShop: { buy: Record<TipTier, number> | null; tradeIn: { tokens: number; nextAtNms: number | null } | null };
   /** Bets between players: offers you can see, live bets, results, the limit, and unused High Roller tickets. */
   bets: { enabled: boolean; limitH: number; ticketLimitH: number; tickets: number; list: BetInfo[] };
 }

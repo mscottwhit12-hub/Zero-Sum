@@ -27,7 +27,6 @@ import { sendBoardRecap, voidClaims } from './boards';
 import { pushFeed } from './feed';
 import type { GmAuth } from './gm';
 import { getLibraryGame, leadLabelOf, leadModeOf, type GameMode } from './library';
-import { hintsForResult } from './hints';
 import { handicapAfterCorrection } from './handicap';
 import { queueImpulse } from './market';
 import { computeNightState, currentNight, loadResults, loadSecurities, nightMs, nightSettings, pauses, pid, type NightRow } from './state';
@@ -331,7 +330,6 @@ export function submitResult(ctx: Ctx, actor: GmAuth, id: number, input: ResultI
   clearGameBoard(ctx, id);
   snapshotStandings(ctx, n.id);
   awardAchievements(ctx, n.id);
-  hintsForResult(ctx, n, { ...result, id: String(id) });
   const winners = scored.rows.filter((r) => r.mult === Math.max(...scored.rows.map((x) => x.mult)) && r.goldH > 0).map((r) => Number(r.playerId));
   pushFeed(ctx, n.id, 'result', 'feed.game_result', { gameId: id, name: g.name, winners, gold: scored.rows.map((r) => ({ playerId: Number(r.playerId), goldH: r.goldH })) });
   ctx.bus.all('game:update', { id, status: 'final' });
@@ -362,7 +360,6 @@ export function correctResult(ctx: Ctx, actor: GmAuth, id: number, input: Result
   })();
   snapshotStandings(ctx, n.id);
   awardAchievements(ctx, n.id);
-  hintsForResult(ctx, n, { ...result, id: String(id) });
   handicapAfterCorrection(ctx, n);
   pushFeed(ctx, n.id, 'correction', 'feed.correction', { gameId: id, name: g.name, by: actor.name }, true);
   ctx.bus.all('game:update', { id, status: 'final' });

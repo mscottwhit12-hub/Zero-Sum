@@ -28,97 +28,102 @@ describe('payout curve (linear default)', () => {
   });
 });
 
-describe('hint rewards', () => {
-  it('win and last place of a qualifying game; tiers by length; short games pay nothing; corrections never double-pay', async () => {
+describe('tips (GM-written, Nov 28)', () => {
+  it('nothing automatic: game wins, last places, quarter streaks and Minter milestones send no tip', async () => {
     const t = await makeApp();
-    const { gm, devices } = await liveNight(t, 4);
+    const { devices, gm } = await liveNight(t, 4);
     const ids = devices.map((d) => d.id);
-    await playGame(t, gm, ids, 0.2, [1, 2, 3, 4]); // 12 min with 4 players: not eligible
-    expect(tips(t, ids[0]!)).toEqual([]);
-    const g = await playGame(t, gm, ids, 1.6, [1, 2, 3, 4]); // > 90 min: rarer
-    expect(tips(t, ids[0]!)).toMatchObject([{ tier: 'rarer', source: 'game_win' }]);
-    expect(tips(t, ids[3]!)).toMatchObject([{ tier: 'rarer', source: 'game_last' }]);
-    expect(tips(t, ids[1]!)).toEqual([]);
-    await call(t, gm, 'POST', `/api/games/${g}/correct`, { actualHours: 1.6, participants: ids.map((id, i) => ({ playerId: id, placement: [2, 1, 3, 4][i] })) });
-    expect(tips(t, ids[0]!)).toHaveLength(1); // stays, no duplicate
-    expect(tips(t, ids[1]!)).toMatchObject([{ source: 'game_win' }]);
-    await playGame(t, gm, ids.slice(0, 3), 0.4, [1, 2, 3]); // 3 players, 24 min: not eligible
-    expect(tips(t, ids[2]!)).toEqual([]);
-    await playGame(t, gm, ids, 4.5, [1, 2, 3, 4]); // > 4 h: rarest
-    expect(tips(t, ids[0]!).at(-1)).toMatchObject({ tier: 'rarest' });
+    await playGame(t, gm, ids, 1.6, [1, 2, 3, 4]);
+    await playGame(t, gm, ids, 4.5, [1, 2, 3, 4]);
+    t.ctx.db.prepare('INSERT INTO minter_state (player_id, night_id, minted, currency, tiers, updated_at) VALUES (?,?,?,?,?,?)').run(ids[1], currentNight(t.ctx)!.id, 5000, 5000, '{}', t.clock.t);
+    expect((await dev(t, devices[1]!.token, 'POST', '/api/minter/sync', { taps: 0, buys: ['rack'] })).json().rejected).toEqual([]);
+    expect(t.ctx.db.prepare('SELECT COUNT(*) c FROM hint_grant').get()).toEqual({ c: 0 });
+    // The tip shop is gone.
+    expect((await dev(t, devices[0]!.token, 'POST', '/api/me/tips/buy', { tier: 'common' })).statusCode).toBe(404);
+    expect((await dev(t, devices[0]!.token, 'POST', '/api/me/tips/trade-reroll')).statusCode).toBe(404);
+    expect(playerView(t.ctx, state(t), ids[0]!)!.me).not.toHaveProperty('tipShop');
   });
 
-  it('no repeats inside a tier; tips reach only their player, as anonymous tips', async () => {
+  it('any GM writes a tip; it reaches only its player; empty tips are refused; reading clears the badge', async () => {
     const t = await makeApp();
     const { gm, devices } = await liveNight(t, 2);
-    for (let i = 0; i < 6; i++) expect((await call(t, gm, 'POST', '/api/tips', { playerId: devices[0]!.id, tier: 'rarer' })).statusCode).toBe(200);
-    const got = tips(t, devices[0]!.id).map((x) => x.hint_id);
-    expect(new Set(got).size).toBe(6);
-    const st = state(t);
-    const mine = playerView(t.ctx, st, devices[0]!.id)!;
-    expect(mine.me.tips).toHaveLength(6);
-    expect(playerView(t.ctx, st, devices[1]!.id)!.me.tips).toHaveLength(0);
-    expect(JSON.stringify(publicView(t.ctx, st))).not.toContain('hintId');
-    expect((await call(t, gm, 'POST', '/api/tips', { playerId: devices[0]!.id, tier: 'mega' })).json().error).toBe('bad_tier');
-    // Tips are Master-only since the simplified sub-GM console (Nov 27).
+    expect((await call(t, gm, 'POST', '/api/tips', { playerId: devices[0]!.id, text: '  COIN leaks. Do not marry it.  ' })).statusCode).toBe(200);
+    expect((await call(t, gm, 'POST', '/api/tips', { playerId: devices[0]!.id, text: '   ' })).json().error).toBe('empty_tip');
     await call(t, gm, 'POST', '/api/gm/gms', { name: 'Helper', password: 'helper pass', pin: '5555' });
     const sub = await loginAs(t, 'Helper', 'helper pass');
-    expect((await call(t, sub, 'POST', '/api/tips', { playerId: devices[1]!.id, tier: 'common' })).statusCode).toBe(403);
-    // Reading clears the badge.
+    expect((await call(t, sub, 'POST', '/api/tips', { playerId: devices[0]!.id, text: 'Watch the index when a game starts.' })).statusCode).toBe(200);
+    const st = state(t);
+    const mine = playerView(t.ctx, st, devices[0]!.id)!;
+    expect(mine.me.tips.map((x) => x.text)).toEqual(['Watch the index when a game starts.', 'COIN leaks. Do not marry it.']);
+    expect(playerView(t.ctx, st, devices[1]!.id)!.me.tips).toHaveLength(0);
+    expect(JSON.stringify(publicView(t.ctx, st))).not.toContain('COIN leaks');
+    expect(gmView(t.ctx, st).gm.tips.map((x) => x.text)).toContain('COIN leaks. Do not marry it.');
+    const long = 'x'.repeat(900);
+    await call(t, gm, 'POST', '/api/tips', { playerId: devices[1]!.id, text: long });
+    expect(playerView(t.ctx, state(t), devices[1]!.id)!.me.tips[0]!.text).toHaveLength(500);
     const id = mine.me.tips[0]!.id;
     expect((await dev(t, devices[0]!.token, 'POST', `/api/me/tips/${id}/read`)).statusCode).toBe(200);
     expect((await dev(t, devices[1]!.token, 'POST', `/api/me/tips/${id}/read`)).statusCode).toBe(404);
   });
 
-  it('buying is off by default; when on it costs cash, not earned gold; double taps are safe', async () => {
+  it('a challenge tip is written when sent, hidden from the player until it succeeds, then delivered once', async () => {
     const t = await makeApp();
     const { gm, devices } = await liveNight(t, 2);
     const a = devices[0]!;
-    expect((await dev(t, a.token, 'POST', '/api/me/tips/buy', { tier: 'common' })).json().error).toBe('tips_closed');
-    await call(t, gm, 'PATCH', '/api/night/settings', { hints: { buy: { enabled: true } } });
-    const before = state(t).ledger.get(String(a.id))!;
-    const [r1, r2] = await Promise.all([dev(t, a.token, 'POST', '/api/me/tips/buy', { tier: 'common' }), dev(t, a.token, 'POST', '/api/me/tips/buy', { tier: 'common' })]);
-    expect([r1.statusCode, r2.statusCode].filter((c) => c === 200).length).toBeGreaterThanOrEqual(1);
-    const after = state(t).ledger.get(String(a.id))!;
-    const bought = tips(t, a.id).length;
-    expect(after.cashH).toBe(before.cashH - 500 * bought);
-    expect(after.earnedH).toBe(before.earnedH);
-    expect((await dev(t, a.token, 'POST', '/api/me/tips/buy', { tier: 'rarest' })).json().error).toBe('not_enough_gold');
-  });
-
-  it('re-roll trade-in: uses a token, then waits 2 night hours', async () => {
-    const t = await makeApp();
-    const { devices } = await liveNight(t, 1);
-    const a = devices[0]!;
-    expect((await dev(t, a.token, 'POST', '/api/me/tips/trade-reroll')).statusCode).toBe(200);
-    expect(state(t).players[0]!.reroll_tokens_left).toBe(2);
-    expect((await dev(t, a.token, 'POST', '/api/me/tips/trade-reroll')).json().error).toBe('tradein_cooldown');
-    t.clock.advance(121 * 60_000);
-    expect((await dev(t, a.token, 'POST', '/api/me/tips/trade-reroll')).statusCode).toBe(200);
-    expect(t.ctx.db.prepare("SELECT COUNT(*) c FROM impulse WHERE cause = 'reroll_spend'").get()).toEqual({ c: 0 });
-  });
-
-  it('memo reward can be a tip; minter milestones pay tips', async () => {
-    const t = await makeApp();
-    const { gm, devices } = await liveNight(t, 2);
-    const a = devices[0]!;
-    const c = (await call(t, gm, 'POST', '/api/challenges', { playerId: a.id, text: 'Do it', reward: { type: 'hint', tier: 'rarest' } })).json();
-    const cid = c.id ?? c.challenge?.id;
+    expect((await call(t, gm, 'POST', '/api/challenges', { playerId: a.id, text: 'Do it', reward: { type: 'hint' } })).json().error).toBe('empty_tip');
+    expect((await call(t, gm, 'POST', '/api/challenges', { playerId: a.id, text: 'Do it', reward: { type: 'dead_clue' } })).json().error).toBe('bad_reward');
+    const cid = (await call(t, gm, 'POST', '/api/challenges', { playerId: a.id, text: 'Do it', reward: { type: 'hint', text: 'SHDW likes a success.' } })).json().id;
+    const before = JSON.stringify(playerView(t.ctx, state(t), a.id));
+    expect(before).not.toContain('SHDW likes');
     await dev(t, a.token, 'POST', `/api/me/challenges/${cid}/respond`, { accept: true });
     await call(t, gm, 'POST', `/api/challenges/${cid}/resolve`, { success: true });
-    expect(tips(t, a.id)).toMatchObject([{ tier: 'rarest', source: 'memo' }]);
-    // Minter: buy a server rack.
-    t.ctx.db.prepare('INSERT INTO minter_state (player_id, night_id, minted, currency, tiers, updated_at) VALUES (?,?,?,?,?,?)').run(devices[1]!.id, currentNight(t.ctx)!.id, 5000, 5000, '{}', t.clock.t);
-    const r = (await dev(t, devices[1]!.token, 'POST', '/api/minter/sync', { taps: 0, buys: ['rack'] })).json();
-    expect(r.rejected).toEqual([]);
-    expect(tips(t, devices[1]!.id)).toMatchObject([{ tier: 'common', source: 'minter' }]);
-    await dev(t, devices[1]!.token, 'POST', '/api/minter/sync', { taps: 0, buys: ['rack'] });
-    expect(tips(t, devices[1]!.id)).toHaveLength(1); // only the first rack pays
+    const pv = playerView(t.ctx, state(t), a.id)!;
+    expect(pv.me.tips.map((x) => x.text)).toEqual(['SHDW likes a success.']);
+    expect(pv.me.challenges.find((c) => c.id === cid)!.reward).toMatchObject({ type: 'hint', text: 'SHDW likes a success.' });
+    expect(tips(t, a.id)).toMatchObject([{ source: 'memo' }]);
+  });
+});
+
+describe('sub-GM challenge offers (Nov 28)', () => {
+  it("wait for the Master: nothing reaches the player or TV until approved; decline ends it; reassignments too", async () => {
+    const t = await makeApp();
+    const { gm, devices } = await liveNight(t, 3);
+    const [a, b2, c3] = devices;
+    await call(t, gm, 'POST', '/api/gm/gms', { name: 'Helper', password: 'helper pass', pin: '5555' });
+    const sub = await loginAs(t, 'Helper', 'helper pass');
+    const off = (await call(t, sub, 'POST', '/api/challenges', { playerId: a!.id, text: 'Say synergy', reward: { type: 'hint', text: 'DEAD remembers.' } })).json();
+    expect(off).toMatchObject({ pending: true });
+    expect(playerView(t.ctx, state(t), a!.id)!.me.challenges).toHaveLength(0);
+    expect(t.ctx.db.prepare("SELECT COUNT(*) c FROM feed_event WHERE type = 'espionage'").get()).toEqual({ c: 0 });
+    expect(gmView(t.ctx, state(t)).gm.proposals).toMatchObject([{ id: off.id, by: 'Helper', status: 'pending', playerId: a!.id }]);
+    // Only the Master decides.
+    expect((await call(t, sub, 'POST', `/api/challenges/proposals/${off.id}/decide`, { approve: true })).statusCode).toBe(403);
+    const ok = (await call(t, gm, 'POST', `/api/challenges/proposals/${off.id}/decide`, { approve: true })).json();
+    expect(ok).toMatchObject({ status: 'approved' });
+    expect((await call(t, gm, 'POST', `/api/challenges/proposals/${off.id}/decide`, { approve: true })).json().error).toBe('already_decided');
+    const ch = playerView(t.ctx, state(t), a!.id)!.me.challenges;
+    expect(ch).toHaveLength(1);
+    expect(t.ctx.db.prepare('SELECT gm_id FROM challenge WHERE id = ?').get(ok.id)).toEqual({ gm_id: (t.ctx.db.prepare("SELECT id FROM game_master WHERE name = 'Helper'").get() as { id: number }).id });
+    // Declined offers never reach anyone.
+    const off2 = (await call(t, sub, 'POST', '/api/challenges', { playerId: b2!.id, text: 'Nope', reward: { type: 'gold', gold: 3 } })).json();
+    expect((await call(t, gm, 'POST', `/api/challenges/proposals/${off2.id}/decide`, { approve: false })).json()).toMatchObject({ status: 'declined' });
+    expect(playerView(t.ctx, state(t), b2!.id)!.me.challenges).toHaveLength(0);
+    // A sub-GM reassigning a rejected challenge is an offer too.
+    await dev(t, a!.token, 'POST', `/api/me/challenges/${ok.id}/respond`, { accept: false });
+    const off3 = (await call(t, sub, 'POST', `/api/challenges/${ok.id}/reassign`, { playerId: c3!.id })).json();
+    expect(off3).toMatchObject({ pending: true });
+    expect((await call(t, sub, 'POST', `/api/challenges/${ok.id}/reassign`, { playerId: c3!.id })).json().error).toBe('already_offered');
+    expect(t.ctx.db.prepare('SELECT status FROM challenge WHERE id = ?').get(ok.id)).toEqual({ status: 'rejected' });
+    await call(t, gm, 'POST', `/api/challenges/proposals/${off3.id}/decide`, { approve: true });
+    expect(t.ctx.db.prepare('SELECT status FROM challenge WHERE id = ?').get(ok.id)).toEqual({ status: 'reassigned' });
+    expect(playerView(t.ctx, state(t), c3!.id)!.me.challenges).toHaveLength(1);
+    // The Master's own challenges go straight out.
+    expect((await call(t, gm, 'POST', '/api/challenges', { playerId: b2!.id, text: 'Direct', reward: { type: 'reroll' } })).json()).not.toHaveProperty('pending');
   });
 });
 
 describe('handicaps', () => {
-  it('off by default: no checks; Master sets a manual level → hourly gift + tips; players never see the word', async () => {
+  it('off by default: no checks; Master sets a manual level → hourly gift (no tips); players never see the word', async () => {
     const t = await makeApp();
     const { gm, devices } = await liveNight(t, 4);
     const ids = devices.map((d) => d.id);
@@ -137,6 +142,8 @@ describe('handicaps', () => {
     const d = ev.find((e) => e.player_id === ids[3])!;
     expect(d.effective).toBe(5);
     expect(d.gift_h).toBeGreaterThan(0);
+    expect(d.credit_h).toBe(0);
+    expect(t.ctx.db.prepare('SELECT COUNT(*) c FROM hint_grant').get()).toEqual({ c: 0 });
     const st = state(t);
     const pv = playerView(t.ctx, st, ids[3]!)!;
     expect(pv.me.gifts).toHaveLength(1);

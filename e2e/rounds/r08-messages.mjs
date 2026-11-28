@@ -11,18 +11,21 @@ try {
   for (const [n, t] of [['Ann', 'ANN'], ['Ben', 'BEN'], ['Cat', 'CAT']]) ps.push(await phone(b, s, R, n, t));
   await api(gm.req, s.base, 'POST', '/api/night/start');
   const [a, bn, c] = ps;
-  // 1. Re-roll trade-in mashed 6× in parallel from the phone.
-  const tr = await Promise.all(Array.from({ length: 6 }, () => dev(a, s, 'POST', '/api/me/tips/trade-reroll')));
-  const okN = tr.filter((x) => x.status === 200).length;
-  R.check(okN === 1, 'tips', 'mashing trade-in grants exactly one tip', `${okN} succeeded`);
+  // 1. Tips are GM-written only (Nov 28): the old shop is gone; a GM's tip arrives word for word.
+  const tr = await dev(a, s, 'POST', '/api/me/tips/trade-reroll');
+  R.check(tr.status === 404, 'tips', 'the re-roll trade-in is gone', `status ${tr.status}`);
+  const longTip = 'COIN leaks over time.\nDo not marry it. ' + 'Really. '.repeat(50);
+  const sent = await Promise.all(Array.from({ length: 3 }, () => api(gm.req, s.base, 'POST', '/api/tips', { playerId: a.id, text: longTip })));
+  R.check(sent.every((x) => x.status === 200), 'tips', 'GM tips send (3 at once)', sent.map((x) => x.status).join(','));
   const tok = (await night(gm)).gm.rerolls[a.id];
-  R.check(tok === 2, 'tips', 'mashing trade-in spends exactly one token', `tokens left ${tok}`);
-  // Through the UI: tip line visible, cooldown message shown.
+  R.check(tok === 3, 'tips', 'no re-roll tokens spent on tips', `tokens left ${tok}`);
   await sleep(1500);
   await openApp(a.page, 'Messages');
   const txt = await a.page.locator('body').innerText();
-  R.check(/Anonymous tip/.test(txt), 'tips', 'tip shows in Messages');
-  R.check(/Next trade-in at/.test(txt), 'tips', 'trade-in cooldown is explained on the phone', txt.slice(0, 200));
+  R.check(/Anonymous tip/.test(txt) && /COIN leaks over time/.test(txt), 'tips', 'the written tip shows in Messages');
+  R.check(!/Tip line|trade-in/i.test(txt), 'tips', 'no tip shop on the phone', txt.slice(0, 200));
+  const wide = await a.page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  R.check(!wide, 'tips', 'a 500-character tip wraps (no sideways scroll)');
   // Tap the tip 5× quickly.
   const tipBtn = a.page.locator('button.tipc').first();
   for (let i = 0; i < 5; i++) await tipBtn.click({ force: true }).catch(() => {});
@@ -30,18 +33,11 @@ try {
   const errs = await a.page.locator('.toast.error').count();
   R.check(errs === 0, 'tips', 'tapping a tip repeatedly shows no errors');
   await home(a.page);
-  // 2. Buying tips: enable, then spam with just enough gold for one.
-  await api(gm.req, s.base, 'PATCH', '/api/night/settings', { hints: { buy: { enabled: true, priceRarest: 19 } } });
-  const spam = await Promise.all(Array.from({ length: 5 }, () => dev(bn, s, 'POST', '/api/me/tips/buy', { tier: 'rarest' })));
-  const bought = spam.filter((x) => x.status === 200).length;
-  const cashB = (await night(gm)).gm.ledger.find((l) => l.playerId === bn.id).cashH;
-  R.check(bought === 1 && cashB >= 0, 'tips', 'buy spam with gold for one tip buys one and never goes negative', `${bought} bought, cash ${cashB}`);
-  await sleep(1200);
-  await openApp(bn.page, 'Messages');
-  const buyBtns = bn.page.getByRole('button', { name: /Buy a .* tip/ });
-  R.check((await buyBtns.count()) === 3, 'tips', 'tip line shows three buy buttons when buying is on');
-  R.check(await buyBtns.last().isDisabled(), 'tips', 'buy button disabled when you cannot afford it');
-  await home(bn.page);
+  // 2. Buying tips is gone too.
+  const buy = await dev(bn, s, 'POST', '/api/me/tips/buy', { tier: 'rarest' });
+  R.check(buy.status === 404, 'tips', 'buying a tip is gone', `status ${buy.status}`);
+  const blank = await api(gm.req, s.base, 'POST', '/api/tips', { playerId: bn.id, text: '   ' });
+  R.check(blank.status === 400, 'tips', 'an empty tip is refused', `status ${blank.status}`);
   // 3. Memo edge cases: reassign before the player answers; answering the stale memo.
   const m1 = (await api(gm.req, s.base, 'POST', '/api/challenges', { playerId: c.id, text: 'Say "synergy"', reward: { type: 'peek' } })).body;
   const mid = m1.id ?? m1.challenge?.id;
@@ -101,7 +97,7 @@ try {
   await home(c.page);
   // 6. Tip to someone who left.
   await api(gm.req, s.base, 'POST', `/api/players/${c.id}/leave`);
-  const lt = await api(gm.req, s.base, 'POST', '/api/tips', { playerId: c.id, tier: 'common' });
+  const lt = await api(gm.req, s.base, 'POST', '/api/tips', { playerId: c.id, text: 'Too late' });
   R.check(lt.status === 404 || lt.status === 409, 'tips', 'tip to a player who left is refused');
   await sleep(1500);
   const leftTxt = await c.page.locator('body').innerText();
@@ -109,7 +105,7 @@ try {
   // GM tip log.
   await gmRoute(gm.page, 'notify');
   await sleep(800);
-  R.check((await gm.page.locator('text=re-roll trade-in').count()) >= 1, 'tips', 'GM tip log shows the trade-in source');
+  R.check((await gm.page.locator('text=COIN leaks over time').count()) >= 1, 'tips', 'GM tip log shows what was written');
   await R.shot(gm.page, 'gm-tips', s.dir);
 } catch (e) {
   R.bug('harness', 'round crashed', e.stack);

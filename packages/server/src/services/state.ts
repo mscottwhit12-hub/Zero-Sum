@@ -36,6 +36,8 @@ export interface NightRow {
   current_quarter: number | null;
   started_at: number | null;
   paused_at: number | null;
+  /** Last "still running" stamp while live (live-update safety: downtime → outage pause). */
+  alive_at?: number | null;
   pause_until: number | null;
   recap_until: number | null;
   recap_done: number;

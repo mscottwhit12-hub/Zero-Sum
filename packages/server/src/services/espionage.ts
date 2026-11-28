@@ -1,6 +1,7 @@
 /**
  * Espionage (spec §12).
- *  1. GM secretly assigns a challenge (reward: gold, re-roll, one-time peek, dead-stock clue, High Roller betting ticket, or custom).
+ *  1. GM secretly assigns a challenge (reward: gold, re-roll, one-time peek, a tip the GM writes now, wiretap, Minter boost,
+ *     High Roller betting ticket, or custom). A sub-GM's challenge waits for the Master's approval first (Nov 28).
  *  2. TV: anonymous BREAKING "an associate has received a confidential memo".
  *  3. Player gets an encrypted message, decrypts it, accepts or rejects.
  *  4. After a random delay the TV shows "accepted"/"rejected" (still anonymous).
@@ -11,7 +12,7 @@
  *     again) or fails it. The GM can still resolve without a claim.
  */
 import { espionageImpulses, toH } from '@gn/engine';
-import { grantHint } from './hints';
+import { grantHint, tipText } from './hints';
 import { minterBoost } from './minter';
 import { j } from '../db';
 import { bad, conflict, notFound, type Ctx } from '../context';
@@ -28,10 +29,11 @@ export interface Reward {
   /** wiretap rewards: one random message from any chat, or between two players the holder picks. */
   mode?: 'any' | 'pair';
   gold?: number;
+  /** custom: the reward described; hint: the tip itself (written when the challenge is sent, shown only on success). */
   text?: string;
-  /** hint rewards: which tier of tip. */
-  tier?: 'common' | 'rarer' | 'rarest';
 }
+/** Rewards a GM can pick today. 'dead_clue' (fixed DEAD tip) and tiered tips only exist on old nights. */
+const OFFERED: readonly RewardType[] = ['gold', 'reroll', 'peek', 'custom', 'hint', 'wiretap', 'minter_boost', 'high_roller'];
 type Status = 'sent' | 'read' | 'accepted' | 'rejected' | 'succeeded' | 'failed' | 'reassigned';
 
 interface ChallengeRow {
@@ -70,13 +72,9 @@ function getChallenge(ctx: Ctx, id: number): ChallengeRow {
 
 function normalizeReward(ctx: Ctx, n: NightRow, r: unknown): Reward {
   const x = (r ?? {}) as Reward;
-  if (!['gold', 'reroll', 'peek', 'dead_clue', 'custom', 'hint', 'wiretap', 'minter_boost', 'high_roller'].includes(x.type)) throw bad('bad_reward');
+  if (!OFFERED.includes(x.type)) throw bad('bad_reward');
   if (x.type === 'wiretap') return { type: 'wiretap', mode: x.mode === 'pair' ? 'pair' : 'any' };
-  if (x.type === 'hint') {
-    const tier = x.tier ?? 'common';
-    if (!['common', 'rarer', 'rarest'].includes(tier)) throw bad('bad_reward', 'Pick a tip tier.');
-    return { type: 'hint', tier };
-  }
+  if (x.type === 'hint') return { type: 'hint', text: tipText(x.text) };
   if (x.type === 'gold') {
     const g = x.gold == null || (x.gold as unknown) === '' ? nightSettings(n).espionage.goldReward : Number(x.gold);
     if (!Number.isFinite(g) || g <= 0 || g > 100) throw bad('bad_reward', 'Gold reward must be 0–100.');
@@ -112,6 +110,7 @@ export function createChallenge(ctx: Ctx, actor: GmAuth, input: { playerId: unkn
   const text = typeof input.text === 'string' ? input.text.trim().slice(0, 500) : '';
   if (!text) throw bad('empty_challenge');
   const reward = normalizeReward(ctx, n, input.reward);
+  if (actor.role !== 'master') return propose(ctx, n, actor, playerId, text, reward, null);
   const id = ctx.db.transaction(() => {
     const id = insert(ctx, n, actor, playerId, text, reward, null);
     audit(ctx, { nightId: n.id, gmId: actor.gmId, action: 'espionage.create', entity: 'challenge', entityId: id, after: { playerId, text, reward } });
@@ -119,6 +118,82 @@ export function createChallenge(ctx: Ctx, actor: GmAuth, input: { playerId: unkn
   })();
   announceMemo(ctx, n, playerId, id);
   return { id };
+}
+
+// ---------------------------------------------------------------- sub-GM offers (Master approves)
+
+interface ProposalRow {
+  id: number;
+  night_id: number;
+  player_id: number;
+  gm_id: number | null;
+  text: string;
+  reward: string;
+  reassign_from: number | null;
+  status: 'pending' | 'approved' | 'declined';
+  created_at: number;
+  decided_at: number | null;
+  challenge_id: number | null;
+}
+
+/** A sub-GM's challenge (new or a reassignment) is stored as an offer; nothing reaches the player or the TV yet. */
+function propose(ctx: Ctx, n: NightRow, actor: GmAuth, playerId: number, text: string, reward: Reward, reassignFrom: number | null) {
+  if (reassignFrom != null && ctx.db.prepare("SELECT 1 FROM challenge_proposal WHERE reassign_from = ? AND status = 'pending'").get(reassignFrom))
+    throw conflict('already_offered', 'That challenge is already waiting for the Master.');
+  const r = ctx.db
+    .prepare('INSERT INTO challenge_proposal (night_id, player_id, gm_id, text, reward, reassign_from, created_at) VALUES (?,?,?,?,?,?,?)')
+    .run(n.id, playerId, actor.gmId, text, j.str(reward), reassignFrom, ctx.now());
+  const id = Number(r.lastInsertRowid);
+  audit(ctx, { nightId: n.id, gmId: actor.gmId, action: 'espionage.propose', entity: 'challenge_proposal', entityId: id, after: { playerId, text, reward, reassignFrom } });
+  ctx.bus.refresh(n.id);
+  return { id, pending: true as const };
+}
+
+/** Master: send a sub-GM's offer as written, or decline it. */
+export function decideProposal(ctx: Ctx, actor: GmAuth, id: number, approve: boolean) {
+  const n = liveNight(ctx);
+  const p = ctx.db.prepare('SELECT * FROM challenge_proposal WHERE id = ?').get(id) as ProposalRow | undefined;
+  if (!p || p.night_id !== n.id) throw notFound('challenge_not_found');
+  if (p.status !== 'pending') throw conflict('already_decided', 'That offer was already decided.');
+  const decided = (status: 'approved' | 'declined', challengeId: number | null) =>
+    ctx.db.prepare('UPDATE challenge_proposal SET status = ?, decided_at = ?, decided_by = ?, challenge_id = ? WHERE id = ?').run(status, ctx.now(), actor.gmId, challengeId, id);
+  if (!approve) {
+    decided('declined', null);
+    audit(ctx, { nightId: n.id, gmId: actor.gmId, action: 'espionage.decline', entity: 'challenge_proposal', entityId: id });
+    ctx.bus.refresh(n.id);
+    return { status: 'declined' as const };
+  }
+  if (!ctx.db.prepare('SELECT 1 FROM player WHERE id = ? AND night_id = ? AND left_at IS NULL').get(p.player_id, n.id)) throw notFound('player_not_found');
+  if (p.reassign_from != null && getChallenge(ctx, p.reassign_from).status !== 'rejected') throw conflict('not_rejected', 'That challenge was already handled.');
+  const by: GmAuth = { ...actor, gmId: p.gm_id ?? actor.gmId };
+  const newId = ctx.db.transaction(() => {
+    if (p.reassign_from != null) ctx.db.prepare("UPDATE challenge SET status = 'reassigned' WHERE id = ?").run(p.reassign_from);
+    const newId = insert(ctx, n, by, p.player_id, p.text, j.parse<Reward>(p.reward, { type: 'custom' }), p.reassign_from);
+    decided('approved', newId);
+    audit(ctx, { nightId: n.id, gmId: actor.gmId, action: 'espionage.approve', entity: 'challenge', entityId: newId, after: { proposal: id, by: p.gm_id } });
+    return newId;
+  })();
+  announceMemo(ctx, n, p.player_id, newId);
+  return { status: 'approved' as const, id: newId };
+}
+
+export function gmProposals(ctx: Ctx, nightId: number) {
+  return (
+    ctx.db
+      .prepare('SELECT p.*, g.name AS gm_name FROM challenge_proposal p LEFT JOIN game_master g ON g.id = p.gm_id WHERE p.night_id = ? ORDER BY p.id DESC')
+      .all(nightId) as (ProposalRow & { gm_name: string | null })[]
+  ).map((p) => ({
+    id: p.id,
+    playerId: p.player_id,
+    gmId: p.gm_id,
+    by: p.gm_name ?? 'Sub GM',
+    text: p.text,
+    reward: j.parse<Reward>(p.reward, { type: 'custom' }),
+    reassignFrom: p.reassign_from,
+    status: p.status,
+    createdAt: p.created_at,
+    decidedAt: p.decided_at,
+  }));
 }
 
 /** GM: hand a rejected challenge to someone else; the cycle repeats. */
@@ -130,6 +205,7 @@ export function reassignChallenge(ctx: Ctx, actor: GmAuth, id: number, playerId:
   const to = Number(playerId);
   if (to === c.player_id) throw bad('same_player');
   if (!ctx.db.prepare('SELECT 1 FROM player WHERE id = ? AND night_id = ? AND left_at IS NULL').get(to, n.id)) throw notFound('player_not_found');
+  if (actor.role !== 'master') return propose(ctx, n, actor, to, c.text, j.parse<Reward>(c.reward, { type: 'custom' }), id);
   const newId = ctx.db.transaction(() => {
     ctx.db.prepare("UPDATE challenge SET status = 'reassigned' WHERE id = ?").run(id);
     const newId = insert(ctx, n, actor, to, c.text, j.parse<Reward>(c.reward, { type: 'custom' }), id);
@@ -224,7 +300,7 @@ export function resolveChallenge(ctx: Ctx, actor: GmAuth, id: number, success: b
           .run(n.id, c.player_id, toH(reward.gold ?? settings.espionage.goldReward), actor.gmId, ctx.now());
       if (reward.type === 'reroll') ctx.db.prepare('UPDATE player SET reroll_tokens_left = reroll_tokens_left + 1 WHERE id = ?').run(c.player_id);
       if (reward.type === 'minter_boost') minterBoost(ctx, n, c.player_id);
-      if (reward.type === 'hint') grantHint(ctx, n, c.player_id, reward.tier ?? 'common', 'memo', `memo:${id}`, { force: true });
+      if (reward.type === 'hint' && reward.text) grantHint(ctx, n, c.player_id, reward.text, 'memo', `memo:${id}`, actor.gmId);
     }
     // Hidden nudges: agent's stock rises on success / dips on fail; Shadow Logistics moves on success.
     for (const imp of espionageImpulses(loadSecurities(ctx, n.id), pid(c.player_id), success ? 'success' : 'fail', settings)) queueImpulse(ctx, n.id, imp);
@@ -270,7 +346,8 @@ export function playerChallenges(ctx: Ctx, playerId: number, nightId: number) {
       id: c.id,
       status: c.status === 'reassigned' ? 'rejected' : c.status,
       text: c.text,
-      reward,
+      // A tip reward's words stay on the server until the challenge succeeds.
+      reward: reward.type === 'hint' && c.status !== 'succeeded' ? { type: 'hint' as const } : reward,
       createdAt: c.created_at,
       resolvedAt: c.resolved_at,
       claimedAt: c.claimed_at,
