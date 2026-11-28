@@ -298,10 +298,11 @@
           <table style="--n:{Math.max(1, s.standings.length)}">
             <tbody>
               {#each s.standings as r (r.playerId)}
-                {@const pc = s.players.find((p) => p.id === r.playerId)?.color}
+                {@const pl = s.players.find((p) => p.id === r.playerId)}
                 <tr class:lead={r.rank === 1}>
                   <td class="rank">{r.rank}</td>
-                  <td class="avc"><span class="av" style="background:{pc ?? 'var(--navy-hi)'}">{name(r.playerId).split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase()}</span></td>
+                  <!-- The player's photo when they uploaded one, else initials on their colour. -->
+                  <td class="avc"><span class="av" class:pic={!!pl?.avatarPath} style="background:{pl?.color ?? 'var(--navy-hi)'}">{#if pl?.avatarPath}<img src={pl.avatarPath} alt="" />{:else}{name(r.playerId).split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase()}{/if}</span></td>
                   <td>{name(r.playerId)}</td>
                   <td class="mono muted">{ticker(r.playerId)}</td>
                   <td class="num mono">{goldTv(r.netWorthH)}</td>

@@ -93,6 +93,11 @@ now, seek, pause/play, the queue (add, reorder, Skip takes the head, it empties)
 Dashboard bar, a Soundboard sound on top of the music without the music's volume moving, an event sound switched off
 and on, separate volumes, "Try on this device", a TV reload carrying on mid-track, a phone trade sound and its switch.
 
+## No zoom and photos (`features/nozoom.mjs`, `features/photos.mjs`)
+`nozoom`: iPhone 13 emulation on every page: the viewport is locked and no element is left on `touch-action: auto`
+(which would allow double-tap zoom); a double tap leaves the page at 100%. `photos`: a player who joined with a photo
+shows it on the TV standings, GM Seating, the phone leaderboard and the finale podium; one without keeps initials.
+
 ## Last runs
 - Nov 1 (TV theme v7): `seating/run.mjs` 21/21, `seating/seats.mjs` 13/13, `features/run.mjs` 22/22, all with 0 console and server errors. Client svelte-check 0 errors (3 known warnings); `npm test --workspaces` 438 + 136 + 128 + 4.
 - Nov 1 (Uno, Parcheesi, Sorry!, Yahtzee): `boards/no2.mjs` 17/17; `boards/clue.mjs` 10/10 and `boards/scrabble.mjs` 8/8 still green. svelte-check 0 errors (3 known warnings); `npm test --workspaces` 641 + 136 + 128 + 4.
@@ -113,3 +118,4 @@ and on, separate volumes, "Try on this device", a TV reload carrying on mid-trac
 - Nov 28 (sub-GM console): `npm run check -- --e2e all`: 37 harnesses, 0 real bugs (known false positives only), `subgm/run.mjs` 18/18; r06 check updated for the Desk redirect. Tests: client 831, engine 145, server 199, sim 4.
 - Nov 28 (bug-hunt campaign, GM-written tips + safety nets): `fuzz/run.mjs` seeds 11–16, ≈168k calls, 12 restarts, 0 5xx, 0 bugs; every harness twice (`sweep` 129/129 after the GM narrow-screen fixes, r10 13/13); 3 deep nights at 60×, 0 leaks, 0 server errors; sim 400 runs (12p 9/9, 20p 7/9). Harness fixes: r10 wallet race, deep-night scanner + overlay handling, features upload bar, timeline drag tick measurement. Tests: client 831, engine 142, server 203, sim 4.
 - Nov 28 (music player + sound effects): new `features/music.mjs` 36/36 (real audio); `sounds` 7/7, `sweep` 129/129, `features` 22/22, `update` 29/29, `fuzz` (18.7k calls, 2 restarts, 0 5xx), r10 13/13, `subgm` 23/23, `challenges` 26/26, `awards` 20/20, `tables` 31/31. Tests: client 848, engine 142, server 213, sim 4.
+- Nov 28 (no zoom + photos everywhere): new `features/nozoom.mjs` 9/9 and `features/photos.mjs` 7/7; quick set (13 harnesses) all green, plus `sweep` 129/129, `pwa` 11/11, r01 31/31, `catan` 13/13, `sched` 3/3. Tests: client 848, engine 142, server 213, sim 4.

@@ -164,6 +164,7 @@ Mirrors the project's Decisions Log. 1–17 come from Phases 0–8; 18–27 were
 27. **Double taps are harmless:** game start, result submit (same result) and memo answers (same answer) are idempotent.
 28. **Live updates mid-night** (Nov 28): update only with `scripts/update.sh` (backup → build → preflight on a copy of tonight's database → swap → health check → automatic rollback). Downtime never counts as night time (outage pause); screens reload into the new version only when nobody is typing. Details in README › Update.
 29. **Music and sound effects** (Nov 28): the Master can Play a track now (crossfades in), queue tracks (the queue plays after the current track, then Auto takes over), pause, seek and go back, from the Sounds tab or the Dashboard bar. **Music never dips under sound effects**; music and effects have separate volumes. Sound effects are synthesized in code only (no audio files) and happen by themselves on the TV for public events (each can be switched off or replaced by an upload). Phones make sounds for their own events only while the app is open (Profile switch). The GM console is silent except when trying a sound.
+30. **Never zoom on touch screens** (Nov 28, Tate): every page (phone, GM, TV, landing) is locked at 100%: no double-tap zoom, no pinch zoom, no zoom-in when a text box is focused. **Profile photos** show wherever a player is drawn (initials on their colour only when there is no photo).
 
 ### Rejected (spec §21, do not re-propose)
 - Fork an existing project · multiple apps · raw-score normalization · planned duration as a scoring input · ×100 display scaling · GM pre-creates players.
@@ -188,7 +189,7 @@ Mirrors the project's Decisions Log. 1–17 come from Phases 0–8; 18–27 were
 ## 4. Current state and what's next
 
 ### Now (Nov 28)
-- Everything up to the music player and sound effects (§4y) is built; build history is in **`docs/HISTORY.md`** (§4a–§4y, newest last).
+- Everything up to no-zoom on iPhones and photos everywhere (§4z) is built; build history is in **`docs/HISTORY.md`** (§4a–§4z, newest last).
 - Nov 28 bug-hunt campaign (§12): 6 chaos-fuzz nights, every browser harness, 3 deep nights at 60×, 400 sim nights. Fixed: GM layout on narrow screens (laptop grid overflow, Tonight's games table, nav tab labels, row actions now sticky); the rest were test-harness fixes.
 - Bold items in the Project's QoL list are built and **waiting for the user's check on real devices**.
 - Before editing: `docs/MAP.md` (where things are). After editing: `npm run check` (add `-- --e2e` for the browser set).

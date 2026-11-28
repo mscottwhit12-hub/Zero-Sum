@@ -64,7 +64,6 @@
       {/if}
     </div>
   {:else if phase === 'podium'}
-    {@const ini = (id: number) => name(id).split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase()}
     <div class="pod">
       <h2 class="muted">{t('tv.podium')}</h2>
       <div class="podium">
@@ -114,7 +113,6 @@
       <div class="bfoot"><b>{t('brand.company')}</b><i>{t('brand.tagline')}</i></div>
     </div>
   {:else if slide}
-    {@const ini = (id: number) => name(id).split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase()}
     {@const col = (id: number) => s.players.find((q) => q.id === id)?.color ?? 'var(--navy-hi)'}
     {#key at.index}
       <div class="slide s-{slide.id}">
