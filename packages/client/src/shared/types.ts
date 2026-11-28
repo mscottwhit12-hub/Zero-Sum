@@ -265,7 +265,7 @@ export interface GmExtras {
   feed: FeedItem[];
   requests: PendingRequest[];
   vote: (VoteInfo & { ballotsCast: number; eligible: number }) | null;
-  mood: { playerId: number; mood: number; selfAssessment: number; bias: number; jitter?: number }[];
+  mood: { playerId: number; mood: number; selfAssessment: number; bias?: number; jitter?: number }[];
   challenges: GmChallenge[];
   awards?: GmAwards | null;
   notifications: { id: number; to: string; message: string; readCount: number; createdAt: number }[];

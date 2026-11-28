@@ -102,7 +102,9 @@ try {
     if (errs > 1) R.bug('subgm', `Sub GM opening ${route} produces error toasts`, await sub.locator('.toast.error').allTextContents());
   }
   await gmRoute(sub, 'handicaps');
-  R.check(/Master GM/.test(await sub.locator('body').innerText()), 'subgm', 'Sub GM sees that handicaps are Master-only');
+  await sleep(600);
+  // Simplified sub-GM console (Nov 27): Master-only screens send a sub-GM back to the Desk.
+  R.check(/#\/?dashboard$|#?$/.test(new URL(sub.url()).hash) && /Needs you/.test(await sub.locator('body').innerText()), 'subgm', 'Sub GM opening handicaps lands on the Desk');
   // 6. Stale settings: phone has Settings open, laptop changes fee; phone saves another field.
   await gmRoute(ph.page, 'settings');
   await sleep(800);

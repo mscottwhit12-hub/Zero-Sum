@@ -38,8 +38,8 @@
     <table>
       <thead>
         <tr>
-          <th>#</th><th>Player</th><th>Ticker</th><th class="num">Net worth</th><th class="num">Gold</th>
-          <th class="num">Stake</th><th class="num">Games</th><th class="num">Adj.</th><th class="num">Bounties</th><th class="num">Achiev.</th><th class="num">Trading</th><th class="num">Hours</th>{#if master}<th></th>{/if}
+          <th>#</th><th>Player</th><th>Ticker</th><th class="num">Net worth</th>
+          {#if master}<th class="num">Gold</th><th class="num">Stake</th><th class="num">Games</th><th class="num">Adj.</th><th class="num">Bounties</th><th class="num">Achiev.</th><th class="num">Trading</th>{/if}<th class="num">Hours</th>{#if master}<th></th>{/if}
         </tr>
       </thead>
       <tbody>
@@ -49,13 +49,15 @@
             <td><span class="pname">{p.displayName}</span>{p.left ? ' (left)' : ''}</td>
             <td class="mono">{p.ticker}</td>
             <td class="num">{gold(s?.netWorthH)}</td>
-            <td class="num">{gold(l?.cashH)}</td>
-            <td class="num">{gold(l?.stakeH)}</td>
-            <td class="num">{gold(l?.resultsH)}</td>
-            <td class="num">{gold(l?.adjustmentsH)}</td>
-            <td class="num">{gold(l?.bountiesH)}</td>
-            <td class="num">{gold(l?.achievementsH)}</td>
-            <td class="num">{l ? signedGold(l.tradeFlowH) : '—'}</td>
+            {#if master}
+              <td class="num">{gold(l?.cashH)}</td>
+              <td class="num">{gold(l?.stakeH)}</td>
+              <td class="num">{gold(l?.resultsH)}</td>
+              <td class="num">{gold(l?.adjustmentsH)}</td>
+              <td class="num">{gold(l?.bountiesH)}</td>
+              <td class="num">{gold(l?.achievementsH)}</td>
+              <td class="num">{l ? signedGold(l.tradeFlowH) : '—'}</td>
+            {/if}
             <td class="num">{h.toFixed(2)}</td>
             {#if master}
               <td class="actions">

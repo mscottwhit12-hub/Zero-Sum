@@ -184,7 +184,7 @@
                   {#if master}<button onclick={() => edit(g)}>Edit</button>{/if}
                   {#if master}<button class="danger" onclick={() => confirm(`Cancel ${g.name}?`) && run(() => post(`/api/games/${g.id}/cancel`), 'Cancelled')}>Cancel</button>{/if}
                 {/if}
-                {#if g.status === 'final'}<button onclick={() => onresult(g, true)}>Correct</button>{/if}
+                {#if g.status === 'final' && master}<button onclick={() => onresult(g, true)}>Correct</button>{/if}
               </div>
             </td>
           </tr>

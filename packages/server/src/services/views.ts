@@ -338,3 +338,29 @@ export function gmView(ctx: Ctx, st: NightState, base?: PublicView): GmView {
     },
   };
 }
+
+/**
+ * What a sub-GM receives (Tate, Nov 27): the simplified console runs games, boards, mood ratings, challenges,
+ * player chats and join approvals. Money detail, hidden market terms, mood effect sizes, handicaps, awards,
+ * tips, Compliance notes, bets and setting overrides never leave the server for them.
+ */
+export function subGmView(v: GmView): GmView {
+  const g = v.gm;
+  return {
+    ...v,
+    gm: {
+      ...g,
+      ledger: [],
+      stocks: [],
+      indexTerms: { growth: 0, drop: 0, extra: 0 },
+      settings: { resolved: g.settings.resolved, overrides: {} },
+      mood: g.mood.map(({ playerId, mood, selfAssessment }) => ({ playerId, mood, selfAssessment })) as GmView['gm']['mood'],
+      awards: null,
+      notifications: [] as unknown as GmView['gm']['notifications'],
+      tips: [] as unknown as GmView['gm']['tips'],
+      handicap: null as unknown as GmView['gm']['handicap'],
+      bets: [],
+    },
+  };
+}
+

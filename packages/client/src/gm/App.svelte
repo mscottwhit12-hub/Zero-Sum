@@ -20,6 +20,7 @@
   import Mood from './screens/Mood.svelte';
   import Espionage from './screens/Espionage.svelte';
   import AwardsScreen from './screens/Awards.svelte';
+  import SubDesk from './screens/SubDesk.svelte';
   import Bets from './screens/Bets.svelte';
   import Notify from './screens/Notify.svelte';
   import Market from './screens/Market.svelte';
@@ -70,10 +71,17 @@
   const boardTabs = $derived<Nav[]>(
     (gmState?.games ?? []).filter((g) => g.status === 'active' && g.board && BOARDS[g.board]).map((g) => ({ id: `board-${g.id}` as Route, label: g.name, field: true })),
   );
-  const NAV = $derived<Nav[]>([ROUTES[0], ...boardTabs, ...ROUTES.slice(1)]);
+  /** Sub-GMs get the simplified console (Tate, Nov 27): these screens only, Desk instead of the Dashboard. */
+  const sub = $derived(!!whoami && whoami.role !== 'master');
+  const SUB_ROUTES: Record<string, string> = { dashboard: 'Desk', games: 'Games', mood: 'Mood', espionage: 'Challenges', chats: 'Player chats', players: 'Players' };
+  const NAV = $derived<Nav[]>(
+    sub
+      ? [{ id: 'dashboard', label: 'Desk', field: true }, ...boardTabs, ...ROUTES.filter((r) => r.id !== 'dashboard' && SUB_ROUTES[r.id]).map((r) => ({ ...r, label: SUB_ROUTES[r.id]! }))]
+      : [ROUTES[0], ...boardTabs, ...ROUTES.slice(1)],
+  );
   /** The tabs used all night (plus running game boards) are big; setup and rarely used tabs are smaller, below. */
   const PRIMARY = new Set<string>(['dashboard', 'games', 'players', 'market', 'seating', 'notify']);
-  const isMain = (r: Nav) => PRIMARY.has(r.id) || r.id.startsWith('board-');
+  const isMain = (r: Nav) => sub || PRIMARY.has(r.id) || r.id.startsWith('board-');
   const NAV_MAIN = $derived(NAV.filter(isMain));
   /** Counts on nav tabs: challenge claims waiting for a GM. */
   const claimsWaiting = $derived((gmState?.gm?.challenges ?? []).filter((c) => c.status === 'accepted' && c.claimedAt != null).length);
@@ -83,7 +91,15 @@
   const moreCount = $derived(NAV.filter((r) => !BAR.some((x) => x.id === r.id)).reduce((n, r) => n + navCount(r.id), 0));
   const NAV_REST = $derived(NAV.filter((r) => !isMain(r)));
   /** Phone bottom bar: board tabs first, then field actions, four buttons in all; everything else under More. */
-  const BAR = $derived<Nav[]>([...boardTabs.slice(0, 2), ...ROUTES.filter((r) => r.field).slice(0, 4 - Math.min(2, boardTabs.length))]);
+  const BAR = $derived<Nav[]>(
+    sub
+      ? (['dashboard', 'games', 'mood', 'espionage', 'chats'] as const).map((id) => NAV.find((r) => r.id === id)!).filter(Boolean).map((r) => (r.id === 'chats' ? { ...r, label: 'Chats' } : r))
+      : [...boardTabs.slice(0, 2), ...ROUTES.filter((r) => r.field).slice(0, 4 - Math.min(2, boardTabs.length))],
+  );
+  /** A sub-GM landing on a screen that isn't theirs goes to the Desk. */
+  $effect(() => {
+    if (sub && !route.startsWith('board-') && !SUB_ROUTES[route]) go('dashboard');
+  });
   const readRoute = (): Route => {
     const h = location.hash.replace(/^#\/?/, '') as Route;
     return ROUTES.some((r) => r.id === h) || /^board-\d+$/.test(h) ? h : 'dashboard';
@@ -189,10 +205,11 @@
 
     <main class="content">
       {#if whoami.role === 'master'}<OverrunPrompt gs={gmState} />{/if}
-      {#if route === 'dashboard'}<Dashboard gs={gmState} {whoami} onresult={(g) => openWizard(g)} />
+      {#if route === 'dashboard' && sub}<SubDesk gs={gmState} onboard={(id) => go(`board-${id}`)} onresult={(g) => openWizard(g)} />
+      {:else if route === 'dashboard'}<Dashboard gs={gmState} {whoami} onresult={(g) => openWizard(g)} />
       {:else if route === 'games'}<Games gs={gmState} {whoami} onresult={openWizard} />
       {:else if route === 'players'}<Players gs={gmState} {whoami} />
-      {:else if route === 'mood'}<Mood gs={gmState} />
+      {:else if route === 'mood'}<Mood gs={gmState} master={!sub} />
       {:else if route === 'espionage'}<Espionage gs={gmState} />
       {:else if route === 'awards'}<AwardsScreen gs={gmState} />
       {:else if route === 'notify'}<Notify gs={gmState} />
@@ -217,11 +234,11 @@
 
     {#if layout === 'phone'}
       <!-- Field actions first on the phone (spec §16). -->
-      <nav class="bottom">
+      <nav class="bottom" class:sub>
         {#each BAR as r (r.id)}
           <button class:on={route === r.id} onclick={() => go(r.id)}>{r.label}{#if navCount(r.id)} <span class="ncount">{navCount(r.id)}</span>{/if}</button>
         {/each}
-        <button class:on={moreOpen || !BAR.some((r) => r.id === route)} onclick={() => (moreOpen = !moreOpen)}>More{#if moreCount} <span class="ncount">{moreCount}</span>{/if}</button>
+        {#if !sub}<button class:on={moreOpen || !BAR.some((r) => r.id === route)} onclick={() => (moreOpen = !moreOpen)}>More{#if moreCount} <span class="ncount">{moreCount}</span>{/if}</button>{/if}
       </nav>
       {#if moreOpen}
         <div class="more panel">
@@ -378,6 +395,10 @@
   }
   .bottom button.on {
     color: var(--accent-ink);
+  }
+  /* sub-GM bar: five named tabs, sized so "Challenges" fits whole at 360px */
+  .bottom.sub button {
+    font-size: clamp(0.72rem, 3.2vw, 0.85rem);
   }
   .more {
     position: fixed;

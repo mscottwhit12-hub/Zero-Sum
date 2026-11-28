@@ -197,9 +197,9 @@ export async function gmSetup(b, s, R, { viaUi = true, deviceType = 'laptop' } =
   return { ctx, page, req: ctx.request };
 }
 
-export async function gmLogin(b, s, R, deviceType = 'phone', label = 'gm2') {
+export async function gmLogin(b, s, R, deviceType = 'phone', label = 'gm2', who = { name: 'Tate', password: 'test pass 123' }) {
   const ctx = await b.newContext({ viewport: deviceType === 'phone' ? { width: 390, height: 844 } : { width: 1280, height: 900 }, isMobile: deviceType === 'phone', hasTouch: deviceType === 'phone' });
-  const r = await api(ctx.request, s.base, 'POST', '/api/gm/login', { name: 'Tate', password: 'test pass 123', deviceType });
+  const r = await api(ctx.request, s.base, 'POST', '/api/gm/login', { name: who.name, password: who.password, deviceType });
   if (r.status !== 200) throw new Error('login failed ' + JSON.stringify(r.body));
   const page = await ctx.newPage();
   R.watch(page, label);

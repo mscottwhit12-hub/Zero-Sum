@@ -60,10 +60,10 @@ describe('hint rewards', () => {
     expect(playerView(t.ctx, st, devices[1]!.id)!.me.tips).toHaveLength(0);
     expect(JSON.stringify(publicView(t.ctx, st))).not.toContain('hintId');
     expect((await call(t, gm, 'POST', '/api/tips', { playerId: devices[0]!.id, tier: 'mega' })).json().error).toBe('bad_tier');
-    // Sub GMs can send tips too.
+    // Tips are Master-only since the simplified sub-GM console (Nov 27).
     await call(t, gm, 'POST', '/api/gm/gms', { name: 'Helper', password: 'helper pass', pin: '5555' });
     const sub = await loginAs(t, 'Helper', 'helper pass');
-    expect((await call(t, sub, 'POST', '/api/tips', { playerId: devices[1]!.id, tier: 'common' })).statusCode).toBe(200);
+    expect((await call(t, sub, 'POST', '/api/tips', { playerId: devices[1]!.id, tier: 'common' })).statusCode).toBe(403);
     // Reading clears the badge.
     const id = mine.me.tips[0]!.id;
     expect((await dev(t, devices[0]!.token, 'POST', `/api/me/tips/${id}/read`)).statusCode).toBe(200);

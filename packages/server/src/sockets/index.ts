@@ -6,10 +6,12 @@ import { setNowPlaying } from '../services/music';
 import { playerFromDevice } from '../services/players';
 import { computeNightState, currentNight, getNight, nightMs, type NightState } from '../services/state';
 import { priceHistoryPoints } from '../services/market';
-import { gmView, playerView, publicView, tvView, type GmView, type PublicView } from '../services/views';
+import { gmView, playerView, publicView, tvView, type GmView, type PublicView, subGmView } from '../services/views';
 
 export const GM_COOKIE = 'gn_gm';
 
+/** The GM state room for this GM's role. */
+const gmRoom = (auth: { role: string }) => (auth.role === 'master' ? 'gm:master' : 'gm:sub');
 type Role = { kind: 'gm'; auth: GmAuth } | { kind: 'player'; playerId: number } | { kind: 'tv' };
 
 export function parseCookies(header: string | undefined): Record<string, string> {
@@ -51,7 +53,8 @@ export function attachSockets(ctx: Ctx, server: HttpServer): { io: Server; bus: 
     const role = socket.data.role as Role;
     if (role.kind === 'gm') {
       // A remotely paused GM device only gets the public (TV-style) view.
-      socket.join([role.auth.paused ? 'public' : 'gm', `gms:${role.auth.sessionId}`]);
+      // Masters and sub-GMs get different GM state (sub-GMs: the simplified console's view, see subGmView).
+      socket.join(role.auth.paused ? ['public', `gms:${role.auth.sessionId}`] : ['gm', gmRoom(role.auth), `gms:${role.auth.sessionId}`]);
     } else if (role.kind === 'player') {
       socket.join(['public', `player:${role.playerId}`]);
     } else {
@@ -100,8 +103,19 @@ export function attachSockets(ctx: Ctx, server: HttpServer): { io: Server; bus: 
       const room = `gms:${sessionId}`;
       if (event === 'gm:device_pause') {
         const paused = !!(data as { paused?: boolean }).paused;
-        io.in(room).socketsLeave(paused ? 'gm' : 'public');
-        io.in(room).socketsJoin(paused ? 'public' : 'gm');
+        for (const id of io.sockets.adapter.rooms.get(room) ?? []) {
+          const s = io.sockets.sockets.get(id);
+          const r = s?.data.role as Role | undefined;
+          if (!s || r?.kind !== 'gm') continue;
+          if (paused) {
+            s.leave('gm');
+            s.leave(gmRoom(r.auth));
+            s.join('public');
+          } else {
+            s.leave('public');
+            s.join(['gm', gmRoom(r.auth)]);
+          }
+        }
       }
       io.to(room).emit(event, data);
     },
@@ -169,7 +183,7 @@ class ViewCache {
     if (!n) return { ...base, night: null };
     const c = this.current(n.id);
     if (!c) return { ...base, night: null };
-    if (role.kind === 'gm') return { ...base, ...this.withClock(role.auth.paused ? c.pub : c.gm) };
+    if (role.kind === 'gm') return { ...base, ...this.withClock(role.auth.paused ? c.pub : role.auth.role === 'master' ? c.gm : subGmView(c.gm)) };
     if (role.kind === 'player') return { ...base, ...this.withClock(playerView(this.ctx, c.st, role.playerId, c.pub) ?? c.pub) };
     return { ...base, ...this.withClock(c.pub), tv: c.tv };
   }
@@ -205,10 +219,13 @@ class ViewCache {
     const pubOut: Json = { ...pub, market: this.compactMarket(nightId, pub.market) };
     io.to('public').emit('state:update', this.delta(`${nightId}:public`, pubOut, ['night', 'marketTick']));
     io.to('tv').emit('state:update', { tv });
-    const { gm: extras, ...gmPublic } = gm;
-    const gmOut = this.delta(`${nightId}:gm`, { ...gmPublic, market: pubOut.market }, ['night', 'marketTick']);
-    gmOut.gm = this.delta(`${nightId}:gm-extras`, extras as unknown as Json);
-    io.to('gm').emit('state:update', gmOut);
+    for (const [room, view] of [['gm:master', gm], ['gm:sub', subGmView(gm)]] as const) {
+      if (!io.sockets.adapter.rooms.get(room)?.size) continue;
+      const { gm: extras, ...gmPublic } = view;
+      const gmOut = this.delta(`${nightId}:${room}`, { ...gmPublic, market: pubOut.market }, ['night', 'marketTick']);
+      gmOut.gm = this.delta(`${nightId}:${room}-extras`, extras as unknown as Json);
+      io.to(room).emit('state:update', gmOut);
+    }
     for (const p of st.players) {
       const room = io.sockets.adapter.rooms.get(`player:${p.id}`);
       if (room && room.size) io.to(`player:${p.id}`).emit('player:update', playerView(this.ctx, st, p.id, pub)!.me);

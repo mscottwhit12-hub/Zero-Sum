@@ -1,3 +1,4 @@
+import type { GmAuth } from '../services/gm';
 import { castAwardVote, pickAward } from '../services/awards';
 import { checkAttempts, noteAttempt } from '../auth/attempts';
 import { controlFinale } from '../services/finaleControl';
@@ -46,7 +47,7 @@ import {
 } from '../services/gm';
 import { addAdjustment, applyNightAction, createNight, updateNightInfo, updateSettings, type NightAction } from '../services/night';
 import { computeNightState, currentNight } from '../services/state';
-import { gmView, publicView } from '../services/views';
+import { gmView, publicView, subGmView } from '../services/views';
 import { acceptBet, cancelBet, offerBet, voidBet } from '../services/betting';
 import { GM_COOKIE } from '../sockets';
 import { requireGm } from './guard';
@@ -176,14 +177,14 @@ export function registerRoutes(app: FastifyInstance, ctx: Ctx) {
     const n = currentNight(ctx);
     if (!n) return { night: null };
     const st = computeNightState(ctx, n.id)!;
-    let gm = false;
+    let gm: GmAuth | null = null;
     try {
-      requireGm(ctx, req);
-      gm = true;
+      gm = requireGm(ctx, req);
     } catch {
       /* public */
     }
-    return gm ? gmView(ctx, st) : publicView(ctx, st);
+    if (!gm) return publicView(ctx, st);
+    return gm.role === 'master' ? gmView(ctx, st) : subGmView(gmView(ctx, st));
   });
   app.post('/api/nights', async (req) => {
     const b = body(req.body);
@@ -254,7 +255,7 @@ export function registerGameRoutes(app: FastifyInstance, ctx: Ctx) {
   });
   app.post<Id>('/api/games/:id/correct', async (req) => {
     const x = b(req.body);
-    return correctResult(ctx, requireGm(ctx, req), Number(req.params.id), { participants: x.participants, actualHours: x.actualHours, coopWon: x.coopWon });
+    return correctResult(ctx, requireGm(ctx, req, { master: true }), Number(req.params.id), { participants: x.participants, actualHours: x.actualHours, coopWon: x.coopWon });
   });
   app.post<Id>('/api/games/:id/leader', async (req) => leaderTap(ctx, requireGm(ctx, req), Number(req.params.id), b(req.body).playerId));
   app.post<Id>('/api/games/:id/scores', async (req) => enterScores(ctx, requireGm(ctx, req), Number(req.params.id), b(req.body)));
@@ -345,7 +346,7 @@ export function registerPlayerRoutes(app: FastifyInstance, ctx: Ctx) {
   app.post('/api/me/bets', async (req) => offerBet(ctx, device(req), b(req.body) as never));
   app.post<Id>('/api/me/bets/:id/accept', async (req) => acceptBet(ctx, device(req), Number(req.params.id)));
   app.post<Id>('/api/me/bets/:id/cancel', async (req) => cancelBet(ctx, device(req), Number(req.params.id)));
-  app.post<Id>('/api/bets/:id/void', async (req) => voidBet(ctx, requireGm(ctx, req), Number(req.params.id), b(req.body).reason));
+  app.post<Id>('/api/bets/:id/void', async (req) => voidBet(ctx, requireGm(ctx, req, { master: true }), Number(req.params.id), b(req.body).reason));
   app.post<Id>('/api/me/challenges/:id/read', async (req) => readChallenge(ctx, device(req), Number(req.params.id)));
   app.post<Id>('/api/me/tips/:id/read', async (req) => (readHint(ctx, device(req), Number(req.params.id)), { ok: true }));
   app.post<Id>('/api/me/gifts/:id/read', async (req) => {
@@ -361,7 +362,7 @@ export function registerPlayerRoutes(app: FastifyInstance, ctx: Ctx) {
   app.post('/api/me/tips/trade-reroll', async (req) => tradeRerollForHint(ctx, device(req)));
   app.post<Id>('/api/me/challenges/:id/respond', async (req) => respondChallenge(ctx, device(req), Number(req.params.id), b(req.body).accept === true));
   app.post('/api/me/awards/vote', async (req) => castAwardVote(ctx, device(req), b(req.body).awardId, b(req.body).targetId));
-  app.post('/api/awards/pick', async (req) => pickAward(ctx, requireGm(ctx, req), b(req.body).awardId, b(req.body).playerId ?? null, b(req.body).reset === true));
+  app.post('/api/awards/pick', async (req) => pickAward(ctx, requireGm(ctx, req, { master: true }), b(req.body).awardId, b(req.body).playerId ?? null, b(req.body).reset === true));
   app.post<Id>('/api/me/challenges/:id/claim', async (req) => claimChallenge(ctx, device(req), Number(req.params.id), b(req.body).note));
   // Player chat (device auth) + wiretap reward
   app.get('/api/me/chats', async (req) => ({ chats: myChats(ctx, device(req)) }));
@@ -385,12 +386,12 @@ export function registerPlayerRoutes(app: FastifyInstance, ctx: Ctx) {
   // Phase 6 — GM field actions (any GM) and Master-only market offset
   app.post('/api/mood', async (req) => recordMood(ctx, requireGm(ctx, req), b(req.body) as never));
   app.post('/api/rerolls', async (req) => logReroll(ctx, requireGm(ctx, req), b(req.body) as never));
-  app.post('/api/notifications', async (req) => sendNotification(ctx, requireGm(ctx, req), b(req.body) as never));
-  app.post<Id>('/api/securities/:id/halt', async (req) => haltSecurity(ctx, requireGm(ctx, req), decodeURIComponent(req.params.id)));
-  app.post<Id>('/api/securities/:id/relist', async (req) => relistSecurity(ctx, requireGm(ctx, req), decodeURIComponent(req.params.id)));
+  app.post('/api/notifications', async (req) => sendNotification(ctx, requireGm(ctx, req, { master: true }), b(req.body) as never));
+  app.post<Id>('/api/securities/:id/halt', async (req) => haltSecurity(ctx, requireGm(ctx, req, { master: true }), decodeURIComponent(req.params.id)));
+  app.post<Id>('/api/securities/:id/relist', async (req) => relistSecurity(ctx, requireGm(ctx, req, { master: true }), decodeURIComponent(req.params.id)));
   app.patch<Id>('/api/securities/:id/offset', async (req) => setOffset(ctx, requireGm(ctx, req, { master: true }), decodeURIComponent(req.params.id), b(req.body).offset));
   app.post('/api/challenges', async (req) => createChallenge(ctx, requireGm(ctx, req), b(req.body) as never));
-  app.post('/api/tips', async (req) => gmSendHint(ctx, requireGm(ctx, req), b(req.body)));
+  app.post('/api/tips', async (req) => gmSendHint(ctx, requireGm(ctx, req, { master: true }), b(req.body)));
   app.patch<Id>('/api/handicap/:id', async (req) => setHandicapOffset(ctx, requireGm(ctx, req, { master: true }), Number(req.params.id), b(req.body)));
   app.post<Id>('/api/challenges/:id/reassign', async (req) => reassignChallenge(ctx, requireGm(ctx, req), Number(req.params.id), b(req.body).playerId));
   app.post<Id>('/api/challenges/:id/resolve', async (req) => resolveChallenge(ctx, requireGm(ctx, req), Number(req.params.id), b(req.body).success === true));

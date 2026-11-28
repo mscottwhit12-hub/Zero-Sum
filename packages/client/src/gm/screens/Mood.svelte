@@ -4,7 +4,7 @@
   import type { GmState } from '@shared/types';
   import { activePlayers } from '../lib';
 
-  let { gs }: { gs: GmState | null } = $props();
+  let { gs, master = true }: { gs: GmState | null; master?: boolean } = $props();
   const live = $derived(gs?.night?.status === 'live' || gs?.night?.status === 'paused');
   const latest = $derived(new Map((gs?.gm?.mood ?? []).map((m) => [m.playerId, m])));
   // Draft ratings; a reading is sent as soon as both rows are tapped (target ≤10 s per player).
@@ -35,12 +35,12 @@
 
 <section class="panel">
   <h2>Mood round</h2>
-  <p class="small muted">Two taps per player; it saves when both rows are tapped. Only GMs see the effect.</p>
+  <p class="small muted">Two taps per player; it saves when both rows are tapped.{#if master} Only GMs see the effect.{/if}</p>
   <dl class="guide">
     <dt>GM reported mood</dt>
-    <dd>How upset they look to you. <b>1</b> very upset … <b>5</b> calm. Sets how much their stock jitters: 1 = up to {money(jmax)} gold, 5 = just the background {money(base)}.</dd>
+    <dd>How upset they look to you. <b>1</b> very upset … <b>5</b> calm.{#if master} Sets how much their stock jitters: 1 = up to {money(jmax)} gold, 5 = just the background {money(base)}.{/if}</dd>
     <dt>Reported mood</dt>
-    <dd>How well they feel they're doing tonight. <b>1</b> losing badly … <b>5</b> winning. Pushes their price down or up, up to {push}% of its range.</dd>
+    <dd>How well they feel they're doing tonight. <b>1</b> losing badly … <b>5</b> winning.{#if master} Pushes their price down or up, up to {push}% of its range.{/if}</dd>
   </dl>
   <p class="small muted">Both fade back to normal over time.</p>
 </section>
@@ -50,7 +50,7 @@
   <div class="panel">
     <div class="spread">
       <strong>{p.displayName}</strong>
-      <span class="small muted mono">{last ? `last ${last.mood}/${last.selfAssessment} · jitter ${money(last.jitter ?? base)} · push ${pct(last.bias)}` : 'no reading'}</span>
+      <span class="small muted mono">{last ? `last ${last.mood}/${last.selfAssessment}${last.bias != null ? ` · jitter ${money(last.jitter ?? base)} · push ${pct(last.bias)}` : ''}` : 'no reading'}</span>
     </div>
     {#each ROWS as [key, label] (key)}
       <span class="small lbl">{label}</span>
