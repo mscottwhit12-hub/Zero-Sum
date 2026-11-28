@@ -34,7 +34,7 @@ the **client** has three apps: `play/` (phones), `gm/` (GM console), `tv/` (disp
 | Join, rejoin, late join, devices | `lateJoin.ts` | `services/join.ts`, `players.ts`, `auth/` | phone `play/Join.svelte`; GM `Players.svelte`, `Devices.svelte`, `JoinQr.svelte` |
 | Night lifecycle, pause, end, finale | `endNight.ts` | `services/night.ts`, `finaleControl.ts`, `recap.ts`, `nightReport.ts` | GM `Dashboard.svelte`, `NightTimeline.svelte`; TV `tv/Finale.svelte` |
 | Statements, exports, archive | — | `services/exports.ts`, `pdf.ts`, `zip.ts` | phone `play/Statement.svelte`; GM `Archive.svelte` |
-| Sounds, music | — | `services/sounds.ts`, `soundPack.ts`, `music.ts` | GM `Sounds.svelte`; TV `tv/music.ts`, `tones.ts` |
+| Sounds, music | `sfx.ts` (sound catalogue) | `services/sounds.ts`, `soundPack.ts`, `music.ts`, `sfx.ts` (event sounds) | GM `Sounds.svelte`, `gm/NowPlaying.svelte` (player + Dashboard bar); TV `tv/music.ts`; synth `shared/sfx.ts`; phone `play/sound.ts` |
 | Game library, packs | — | `services/library.ts` (+ `test-data/packs/`) | GM `Library.svelte` |
 | Phone home screen, leaderboard swipe | — | — | `play/App.svelte`, `play/Leaderboard.svelte`, `play/phone.css` |
 | TV display | — | `services/views.ts` (`tvView`) | `tv/App.svelte`, `tv/tv.css` |

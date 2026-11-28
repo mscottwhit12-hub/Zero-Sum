@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { phoneSound } from '../sound';
   import { onDestroy } from 'svelte';
   import { t } from '@shared/copy';
   import { gold, price, signedGold } from '@shared/format';
@@ -87,6 +88,7 @@
     if (r) {
       amount = '';
       navigator.vibrate?.(30);
+      phoneSound('phone_trade');
     }
   }
   async function doSell(all: boolean) {
@@ -94,7 +96,10 @@
     busy = true;
     const r = await run(() => dapi('POST', '/api/trade/sell', { securityId: sec.id, shares: all ? 'all' : Number(sellShares) }));
     busy = false;
-    if (r) sellShares = '';
+    if (r) {
+      sellShares = '';
+      phoneSound('phone_trade');
+    }
   }
   async function doShort() {
     if (!sec || !shortAmount) return;
@@ -104,13 +109,15 @@
     if (r) {
       shortAmount = '';
       navigator.vibrate?.(30);
+      phoneSound('phone_trade');
     }
   }
   async function doCover() {
     if (!sec) return;
     busy = true;
-    await run(() => dapi('POST', '/api/trade/cover', { securityId: sec.id, shares: 'all' }));
+    const r = await run(() => dapi('POST', '/api/trade/cover', { securityId: sec.id, shares: 'all' }));
     busy = false;
+    if (r) phoneSound('phone_trade');
   }
   void msg;
   const change = (m: Security) => pct(m.price, m.history[0] ?? m.price);

@@ -3,6 +3,9 @@
   import { t } from '@shared/copy';
   import { run, toast } from '@shared/ui';
   import type { AudioSettings, GmState, RuleKey, SoundInfo, WhoAmI } from '@shared/types';
+  import { BOARD_SOUNDS, EVENT_SOUNDS } from '@gn/engine';
+  import { playSfx } from '@shared/sfx';
+  import NowPlaying from '../NowPlaying.svelte';
 
   let { gs, whoami }: { gs: GmState | null; whoami: WhoAmI } = $props();
   const master = $derived(whoami.role === 'master');
@@ -10,13 +13,8 @@
   const music = $derived(gs?.gm?.music ?? null);
   const audio = $derived<AudioSettings | null>(gs?.gm?.audio ?? null);
   const tracks = $derived(sounds.filter((x) => x.kind === 'ambient'));
-  const CUES = [
-    ['final_round', 'Final round'],
-    ['intermission', 'Intermission'],
-    ['achievement', 'Achievement'],
-    ['night_end', 'Night end'],
-    ['collapse', 'Collapse'],
-  ] as const;
+  const CUES = EVENT_SOUNDS.map((e) => [e.id, e.label] as const);
+  const GROUPS = ['night', 'games', 'market', 'votes', 'challenges', 'players', 'finale'] as const;
   const RULES: RuleKey[] = ['setup', 'joins_open', 'live', 'final_round', 'paused', 'ended'];
   const cueFile = (c: string) => sounds.find((x) => x.kind === 'cue' && x.theme === c);
 
@@ -155,24 +153,38 @@
   }
 
   const play = (body: unknown) => run(() => post('/api/sounds/play', body));
+
+  // ---- music tracks: Play now / Add to queue
+  let find = $state('');
+  const shownTracks = $derived(find.trim() ? tracks.filter((x) => `${x.name} ${x.tags.join(' ')}`.toLowerCase().includes(find.trim().toLowerCase())) : tracks);
+
+  // ---- sound effects. "Try here" plays on this device instead of the TV (the GM console is otherwise silent).
+  let here = $state(false);
+  let actx: AudioContext | null = null;
+  function tryHere(id: string, url?: string | null) {
+    actx = actx ?? new AudioContext();
+    void actx.resume?.().catch(() => {});
+    const vol = (audio?.sfxVolume ?? 80) / 100;
+    if (url) {
+      const a = new Audio(url);
+      a.volume = vol;
+      void a.play().catch(() => {});
+    } else playSfx(actx, id, vol);
+  }
+  const fx = (synth: string) => (here ? tryHere(synth) : play({ synth }));
+  const tryEvent = (id: string) => (here ? tryHere(id, cueFile(id)?.url) : play({ cue: id }));
+  const eventsOff = $derived(audio?.eventsOff ?? []);
+  const setEvent = (id: string, on: boolean) => run(() => api('PUT', '/api/audio/settings', { eventsOff: on ? eventsOff.filter((x) => x !== id) : [...eventsOff, id] }));
   const credited = $derived(sounds.filter((x) => x.credit));
 </script>
 
 <section class="panel">
   <h2>{t('gm.music.title')}</h2>
   <p class="small muted">{t('gm.music.tv_note')}{master ? '' : ` ${t('gm.music.master_only')}`}</p>
-  <div class="np" role="status" aria-live="polite">
-    <b>{t('gm.music.now_playing')}:</b>
-    {#if music?.now}
-      {music.now.name} <span class="muted small">{music.now.tags.join(' · ')}</span>
-    {:else}
-      <span class="muted">{t('gm.music.nothing')}</span>
-    {/if}
-  </div>
+  <NowPlaying {gs} {master} />
   <p class="small">{status}</p>
   <div class="row">
     <button class="big" class:on={music?.mode === 'auto'} aria-pressed={music?.mode === 'auto'} disabled={!master} onclick={() => music$({ mode: 'auto' })}>{t('gm.music.auto')}</button>
-    <button class="big" disabled={!master || !music?.matching} onclick={() => music$({ skip: true })}>{t('gm.music.skip')}</button>
     <button class="big" class:on={music?.repeat} aria-pressed={!!music?.repeat} disabled={!master} onclick={() => music$({ repeat: !music?.repeat })}>{t('gm.music.repeat')}</button>
     <button class="big" class:on={music?.mode === 'off'} aria-pressed={music?.mode === 'off'} disabled={!master} onclick={() => music$({ mode: 'off' })}>{t('gm.music.stop')}</button>
   </div>
@@ -185,6 +197,22 @@
       <input type="range" min="0" max="100" step="5" value={audio.volume} disabled={!master} onchange={(e) => setAudio(e, { volume: num(e) }, audio.volume)} />
     </label>
   {/if}
+
+  <h3 class="small muted">{t('gm.music.tracks_title')}</h3>
+  {#if tracks.length > 8}<input class="find" type="search" placeholder={t('gm.music.find')} aria-label={t('gm.music.find')} bind:value={find} />{/if}
+  <div class="tracks">
+    {#each shownTracks as x (x.id)}
+      <div class="spread line">
+        <span class="tn">{x.name}{#if music?.now?.id === x.id} <span class="badge live">{t('gm.music.playing')}</span>{/if} <span class="muted small">{x.tags.join(' · ')}</span></span>
+        <span class="row">
+          <button class="small primary" disabled={!master} aria-label={t('gm.music.play_now_named', { name: x.name })} onclick={() => run(() => post('/api/music', { play: x.id }), t('gm.music.playing_now', { name: x.name }))}>{t('gm.music.play_now')}</button>
+          <button class="small" disabled={!master} aria-label={t('gm.music.queue_add_named', { name: x.name })} onclick={() => run(() => post('/api/music', { queue: { add: x.id } }), t('gm.music.queued', { name: x.name }))}>{t('gm.music.queue_add')}</button>
+        </span>
+      </div>
+    {:else}
+      <p class="muted small">{tracks.length ? t('gm.music.find_none') : t('gm.music.tags_none')}</p>
+    {/each}
+  </div>
 
   <h3 class="small muted">{t('gm.music.tags_title')}</h3>
   <p class="small muted">{t('gm.music.tags_hint')}</p>
@@ -204,16 +232,35 @@
 </section>
 
 <section class="panel">
-  <h2>Soundboard</h2>
-  <p class="small muted">Plays on the TV. The TV needs “Enable audio” clicked once. Cues without an uploaded file play a placeholder tone. Music dips while these play.</p>
-  <h3 class="small muted">Cues</h3>
-  <div class="row">
-    {#each CUES as [id, label] (id)}<button class="big" onclick={() => play({ cue: id })}>{label}{cueFile(id) ? '' : ' (tone)'}</button>{/each}
+  <h2>{t('gm.sfx.title')}</h2>
+  <p class="small muted">{t('gm.sfx.note')}</p>
+  {#if audio}
+    <label class="field"><span>{t('gm.sfx.volume')}: {audio.sfxVolume}%</span>
+      <input type="range" min="0" max="100" step="5" value={audio.sfxVolume} disabled={!master} onchange={(e) => setAudio(e, { sfxVolume: num(e) }, audio.sfxVolume)} />
+    </label>
+  {/if}
+  <label class="row small"><input type="checkbox" bind:checked={here} /> {t('gm.sfx.try_here')}</label>
+  <h3 class="small muted">{t('gm.sfx.board')}</h3>
+  <div class="board">
+    {#each BOARD_SOUNDS as x (x.id)}<button class="big" onclick={() => fx(x.id)}>{x.label}</button>{/each}
   </div>
-  <h3 class="small muted">Board</h3>
+  <h3 class="small muted">{t('gm.sfx.uploaded')}</h3>
   <div class="row">
-    {#each sounds.filter((x) => x.kind === 'soundboard') as x (x.id)}<button class="big" onclick={() => play({ soundId: x.id })}>{x.name}</button>{:else}<span class="muted small">Upload sounds below.</span>{/each}
+    {#each sounds.filter((x) => x.kind === 'soundboard') as x (x.id)}<button class="big" onclick={() => (here ? tryHere('', x.url) : play({ soundId: x.id }))}>{x.name}</button>{:else}<span class="muted small">{t('gm.sfx.uploaded_none')}</span>{/each}
   </div>
+  <details class="evs">
+  <summary>{t('gm.sfx.events')} <span class="muted small">{t('gm.sfx.events_on', { on: EVENT_SOUNDS.length - eventsOff.length, n: EVENT_SOUNDS.length })}</span></summary>
+  <p class="small muted">{t('gm.sfx.events_hint')}</p>
+  {#each GROUPS as g (g)}
+    <h4 class="small">{t(`gm.sfx.group_${g}`)}</h4>
+    {#each EVENT_SOUNDS.filter((e) => e.group === g) as e (e.id)}
+      <div class="spread line ev">
+        <label class="row"><input type="checkbox" checked={!eventsOff.includes(e.id)} disabled={!master} onchange={(ev) => setEvent(e.id, (ev.currentTarget as HTMLInputElement).checked)} /> {e.label}{#if cueFile(e.id)} <span class="muted small">· {t('gm.sfx.your_file')}</span>{/if}</label>
+        <button class="small" aria-label={t('gm.sfx.try_named', { name: e.label })} onclick={() => tryEvent(e.id)}>▶ {t('gm.sfx.try')}</button>
+      </div>
+    {/each}
+  {/each}
+  </details>
 </section>
 
 {#if master}
@@ -226,12 +273,12 @@
       <label class="field"><span>Kind</span>
         <select bind:value={kind}>
           <option value="soundboard">Soundboard button</option>
-          <option value="cue">Cue</option>
+          <option value="cue">Event sound (replaces a built-in one)</option>
           <option value="ambient">{t('gm.music.kind_music')}</option>
         </select>
       </label>
       {#if kind === 'cue'}
-        <label class="field"><span>Cue</span>
+        <label class="field"><span>Event</span>
           <select bind:value={theme} required>
             <option value="">—</option>
             {#each CUES as [id, label] (id)}<option value={id}>{label}</option>{/each}
@@ -272,8 +319,6 @@
       <h2>{t('gm.music.settings_title')}</h2>
       <div class="grid2">
         <label class="field"><span>{t('gm.music.crossfade')}</span><input type="number" min="0" max="15" step="0.5" value={audio.crossfadeSeconds} onchange={(e) => setAudio(e, { crossfadeSeconds: num(e) }, audio.crossfadeSeconds)} /></label>
-        <label class="field"><span>{t('gm.music.duck')}</span><input type="number" min="0" max="100" step="5" value={audio.duckPercent} onchange={(e) => setAudio(e, { duckPercent: num(e) }, audio.duckPercent)} /></label>
-        <label class="field"><span>{t('gm.music.duck_release')}</span><input type="number" min="0" max="10" step="0.5" value={audio.duckReleaseSeconds} onchange={(e) => setAudio(e, { duckReleaseSeconds: num(e) }, audio.duckReleaseSeconds)} /></label>
       </div>
       <h3 class="small muted">{t('gm.music.rules_title')}</h3>
       <p class="small muted">{t('gm.music.rules_hint')}</p>
@@ -323,7 +368,14 @@
 <style>
   .upbar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin-top: 0.5rem; }
   .upbar i { display: block; height: 100%; background: var(--accent); transition: width 0.15s; }
-  .np { margin: 0.4rem 0; font-size: 1.05rem; }
+  .find { width: 100%; max-width: 22rem; margin-bottom: 0.4rem; }
+  .tracks { display: grid; gap: 0.15rem; max-height: 22rem; overflow-y: auto; }
+  .tn { min-width: 0; overflow-wrap: anywhere; }
+  .board { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0.4rem; }
+  .board button { width: 100%; }
+  h4 { margin: 0.6rem 0 0.2rem; }
+  .ev label { min-width: 0; }
+  .evs summary { cursor: pointer; font-weight: 600; margin: 0.6rem 0 0.2rem; }
   button.big.on { box-shadow: inset 0 0 0 2px var(--accent); }
   /* the track count inside a picked tag chip must stay readable on the accent colour */
   button.chip.on :global(.muted) { color: inherit; opacity: 0.85; }

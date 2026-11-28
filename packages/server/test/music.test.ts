@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { recordingBus } from '../src/context';
-import { AUDIO_DEFAULTS, matchTracks, musicForGm, musicForTv, ruleKeyFor, setNowPlaying } from '../src/services/music';
+import { AUDIO_DEFAULTS, QUEUE_MAX, matchTracks, musicForGm, musicForTv, ruleKeyFor, setMusicPos, setNowPlaying } from '../src/services/music';
 import { AMBIENT_MAX_MB, SOUND_MAX_MB, normTags, parseRange, sniffAudio } from '../src/services/sounds';
 import { computeNightState, currentNight } from '../src/services/state';
 import { gmView, publicView, tvView } from '../src/services/views';
@@ -171,7 +171,7 @@ describe('music control', () => {
     expect(tv(t).music.tag).toBe('intermission');
   });
 
-  it('now playing: only a real music track the TV says it started, and only while it is in the pool', async () => {
+  it('now playing: only a real music track the TV says it started (pool, queue or Play now), never while music is off', async () => {
     const { t, gm, amb, calm } = await night();
     await call(t, gm, 'POST', '/api/music', { mode: 'manual', tags: ['soundscape'] });
     const rec = recordingBus();
@@ -182,8 +182,8 @@ describe('music control', () => {
     setNowPlaying(t.ctx, 424242); // unknown: ignored
     setNowPlaying(t.ctx, 'x'); // junk: treated as nothing playing
     expect(gm$(t).music.now).toBeNull();
-    setNowPlaying(t.ctx, calm.id); // not in the soundscape pool: not shown
-    expect(gm$(t).music.now).toBeNull();
+    setNowPlaying(t.ctx, calm.id); // not in the soundscape pool, but a queued or Play-now track: shown
+    expect(gm$(t).music.now).toMatchObject({ id: calm.id });
     setNowPlaying(t.ctx, amb.id);
     await call(t, gm, 'POST', '/api/music', { mode: 'off' });
     expect(gm$(t).music.now).toBeNull();
@@ -201,6 +201,165 @@ describe('music control', () => {
   });
 });
 
+describe('music player: Play now, queue, pause, seek, back', () => {
+  async function night() {
+    const t = await makeApp();
+    const { gm } = await liveNight(t, 2);
+    const a = (await upload(t, gm, 'Alpha', 'focus')).json();
+    const b = (await upload(t, gm, 'Bravo', 'lobby')).json();
+    const c = (await upload(t, gm, 'Charlie', 'lobby')).json();
+    return { t, gm, a, b, c };
+  }
+  const music = (t: TestApp, gm: string, body: unknown) => call(t, gm, 'POST', '/api/music', body);
+
+  it('Play now: any music track, bumps the command counter, turns music back on, unpauses; Master only', async () => {
+    const { t, gm, b } = await night();
+    await call(t, gm, 'POST', '/api/gm/gms', { name: 'Sub', password: 'subpass123', pin: '5555' });
+    const sub = await loginAs(t, 'Sub', 'subpass123');
+    expect((await music(t, sub, { play: b.id })).statusCode).toBe(403);
+    expect((await music(t, gm, { play: 99999 })).json().error).toBe('track_not_found');
+    await music(t, gm, { mode: 'off' });
+    await music(t, gm, { pause: true });
+    expect((await music(t, gm, { play: b.id })).statusCode).toBe(200);
+    const m = tv(t).music;
+    expect(m.source).not.toBe('off');
+    expect(m.play).toMatchObject({ id: b.id, name: 'Bravo' });
+    expect(m.paused).toBe(false);
+    const seq = m.play!.seq;
+    await music(t, gm, { play: b.id });
+    expect(tv(t).music.play!.seq).toBeGreaterThan(seq);
+  });
+
+  it('the queue: add, move, remove, clear, capped; the TV gets the tracks, the GM the names', async () => {
+    const { t, gm, a, b, c } = await night();
+    for (const id of [a.id, b.id, c.id]) await music(t, gm, { queue: { add: id } });
+    expect(gm$(t).music.queue!.map((x) => x.name)).toEqual(['Alpha', 'Bravo', 'Charlie']);
+    expect(tv(t).music.queue!.map((x) => x.id)).toEqual([a.id, b.id, c.id]);
+    await music(t, gm, { queue: { move: { from: 2, to: 0 } } });
+    expect(gm$(t).music.queue!.map((x) => x.name)).toEqual(['Charlie', 'Alpha', 'Bravo']);
+    await music(t, gm, { queue: { remove: 1 } });
+    expect(gm$(t).music.queue!.map((x) => x.name)).toEqual(['Charlie', 'Bravo']);
+    for (const bad of [{ remove: 5 }, { move: { from: 0, to: 9 } }, { add: 12345 }, {}, 'x']) expect((await music(t, gm, { queue: bad })).statusCode, JSON.stringify(bad)).toBe(400);
+    await music(t, gm, { queue: { clear: true } });
+    expect(gm$(t).music.queue).toEqual([]);
+    for (let i = 0; i < QUEUE_MAX; i++) await music(t, gm, { queue: { add: a.id } });
+    expect((await music(t, gm, { queue: { add: a.id } })).json().error).toBe('queue_full');
+  });
+
+  it('the TV taking the queue head drops it, once: a stale queue version or a second TV changes nothing', async () => {
+    const { t, gm, a, b } = await night();
+    await music(t, gm, { queue: { add: a.id } });
+    await music(t, gm, { queue: { add: b.id } });
+    const qv = tv(t).music.qv!;
+    setNowPlaying(t.ctx, a.id, 'queue', qv - 1);
+    expect(gm$(t).music.queue!.length).toBe(2);
+    setNowPlaying(t.ctx, a.id, 'queue', qv);
+    expect(gm$(t).music.queue!.map((x) => x.name)).toEqual(['Bravo']);
+    expect(gm$(t).music.now).toMatchObject({ name: 'Alpha' });
+    setNowPlaying(t.ctx, a.id, 'queue', qv); // the second TV's report of the same start
+    expect(gm$(t).music.queue!.map((x) => x.name)).toEqual(['Bravo']);
+  });
+
+  it('a deleted track in the queue is skipped and never blocks the queue', async () => {
+    const { t, gm, a, b } = await night();
+    await music(t, gm, { queue: { add: a.id } });
+    await music(t, gm, { queue: { add: b.id } });
+    await call(t, gm, 'DELETE', `/api/sounds/${a.id}`);
+    expect(tv(t).music.queue!.map((x) => x.id)).toEqual([b.id]);
+    setNowPlaying(t.ctx, b.id, 'queue', tv(t).music.qv);
+    expect(gm$(t).music.queue).toEqual([]);
+  });
+
+  it('pause, seek and back reach the TV; bad seeks are refused; Skip and Back unpause', async () => {
+    const { t, gm, a } = await night();
+    await music(t, gm, { pause: true });
+    expect(tv(t).music.paused).toBe(true);
+    expect(gm$(t).music.paused).toBe(true);
+    expect((await music(t, gm, { pause: 'yes' })).json().error).toBe('bad_music_pause');
+    for (const bad of [{ id: a.id, t: -1 }, { id: a.id, t: 'x' }, { id: a.id, t: 1e9 }]) expect((await music(t, gm, { seek: bad })).json().error).toBe('bad_seek');
+    await music(t, gm, { seek: { id: a.id, t: 83.456 } });
+    expect(tv(t).music.seek).toMatchObject({ id: a.id, t: 83.5 });
+    await music(t, gm, { back: true });
+    expect(tv(t).music).toMatchObject({ back: 1, paused: false });
+    await music(t, gm, { pause: true });
+    await music(t, gm, { skip: true });
+    expect(tv(t).music.paused).toBe(false);
+  });
+
+  it('where the TV is goes to the GM consoles only (no full refresh), and shows with the track playing', async () => {
+    const { t, a } = await night();
+    const rec = recordingBus();
+    t.ctx.bus = rec.bus;
+    setNowPlaying(t.ctx, a.id);
+    rec.events.length = 0;
+    setMusicPos(t.ctx, { id: a.id, t: 42.5, d: 180, paused: false });
+    setMusicPos(t.ctx, { id: a.id, t: 'x' });
+    setMusicPos(t.ctx, null);
+    expect(rec.events.map((e) => `${e.channel}:${e.event}`)).toEqual(['gm:music:pos']);
+    expect(gm$(t).music.pos).toMatchObject({ id: a.id, t: 42.5, d: 180, paused: false });
+  });
+
+  it('the player state survives a restart (it is stored), and corrupt stored state falls back', async () => {
+    const { t, gm, a, b } = await night();
+    await music(t, gm, { queue: { add: b.id } });
+    await music(t, gm, { play: a.id });
+    const row = t.ctx.db.prepare("SELECT value FROM meta WHERE key LIKE 'music_state:%'").get() as { value: string };
+    expect(JSON.parse(row.value)).toMatchObject({ queue: [b.id], play: { id: a.id } });
+    t.ctx.db.prepare("UPDATE meta SET value = ? WHERE key LIKE 'music_state:%'").run('{"queue":"x","play":{"id":"y"},"seek":5,"qv":"z"}');
+    expect(() => tv(t)).not.toThrow();
+    expect(tv(t).music).toMatchObject({ queue: [], play: null, seek: null });
+  });
+});
+
+describe('event sounds', () => {
+  it('public feed events play their sound on the TV; GM-only ones never do; switched-off ones stay quiet', async () => {
+    const t = await makeApp();
+    const { gm } = await liveNight(t, 2);
+    const rec = recordingBus();
+    t.ctx.bus = rec.bus;
+    const cues = () => rec.events.filter((e) => e.event === 'sound:play').map((e) => (e.data as { cue?: string }).cue);
+    const { pushFeed } = await import('../src/services/feed');
+    const n = currentNight(t.ctx)!;
+    pushFeed(t.ctx, n.id, 'game', 'feed.game_started', {});
+    pushFeed(t.ctx, n.id, 'x', 'feed.espionage_success_gm', {}, true);
+    pushFeed(t.ctx, n.id, 'x', 'feed.settings_changed', {});
+    expect(cues()).toEqual(['game_start']);
+    expect(rec.events.find((e) => e.event === 'sound:play')!.channel).toBe('tv');
+    await call(t, gm, 'PUT', '/api/audio/settings', { eventsOff: ['game_result'] });
+    pushFeed(t.ctx, n.id, 'game', 'feed.game_result', {});
+    expect(cues()).toEqual(['game_start']);
+  });
+
+  it('the same event in a burst plays once', async () => {
+    const t = await makeApp();
+    await liveNight(t, 2);
+    const rec = recordingBus();
+    t.ctx.bus = rec.bus;
+    const { pushFeed } = await import('../src/services/feed');
+    const n = currentNight(t.ctx)!;
+    for (let i = 0; i < 5; i++) pushFeed(t.ctx, n.id, 'reroll', 'feed.reroll', {});
+    expect(rec.events.filter((e) => e.event === 'sound:play').length).toBe(1);
+  });
+
+  it('an uploaded file replaces the built-in sound; the built-in Soundboard plays by id; a GM can try a switched-off sound', async () => {
+    const t = await makeApp();
+    const { gm } = await liveNight(t, 2);
+    const rec = recordingBus();
+    t.ctx.bus = rec.bus;
+    const f = (await call(t, gm, 'POST', '/api/sounds', { name: 'Whistle', kind: 'cue', theme: 'game_start', data: wavData })).json();
+    expect(tv(t).music.cueUrls).toMatchObject({ game_start: f.url });
+    const { pushFeed } = await import('../src/services/feed');
+    pushFeed(t.ctx, currentNight(t.ctx)!.id, 'game', 'feed.game_started', {});
+    expect(rec.events.at(-1)!.data).toEqual({ cue: 'game_start', url: f.url });
+    expect((await call(t, gm, 'POST', '/api/sounds/play', { synth: 'gong' })).statusCode).toBe(200);
+    expect(rec.events.at(-1)!.data).toEqual({ synth: 'gong' });
+    expect((await call(t, gm, 'POST', '/api/sounds/play', { synth: 'airhorn' })).json().error).toBe('bad_sound');
+    await call(t, gm, 'PUT', '/api/audio/settings', { eventsOff: ['kingfall'] });
+    await call(t, gm, 'POST', '/api/sounds/play', { cue: 'kingfall' });
+    expect(rec.events.at(-1)!.data).toEqual({ cue: 'kingfall', url: null });
+  });
+});
+
 describe('audio settings', () => {
   it('defaults, Master-only, range-checked, partial updates, rules normalised, and sent to the TV', async () => {
     const t = await makeApp();
@@ -209,15 +368,15 @@ describe('audio settings', () => {
     await call(t, gm, 'POST', '/api/gm/gms', { name: 'Sub', password: 'subpass123', pin: '5555' });
     const sub = await loginAs(t, 'Sub', 'subpass123');
     expect((await call(t, sub, 'PUT', '/api/audio/settings', { volume: 10 })).statusCode).toBe(403);
-    for (const bad of [{ volume: 101 }, { volume: -1 }, { crossfadeSeconds: 16 }, { duckPercent: 'loud' }, { duckReleaseSeconds: 11 }, { rules: 'x' }, { rules: { live: 5 } }, { rules: { live: 'calm, focus' } }]) {
+    for (const bad of [{ volume: 101 }, { volume: -1 }, { crossfadeSeconds: 16 }, { sfxVolume: 'loud' }, { sfxVolume: 101 }, { eventsOff: 'game_start' }, { eventsOff: ['nope'] }, { rules: 'x' }, { rules: { live: 5 } }, { rules: { live: 'calm, focus' } }]) {
       expect((await call(t, gm, 'PUT', '/api/audio/settings', bad)).json().error, JSON.stringify(bad)).toBe('bad_audio_setting');
     }
     expect(gm$(t).audio).toEqual(AUDIO_DEFAULTS);
-    const r = (await call(t, gm, 'PUT', '/api/audio/settings', { volume: 35, crossfadeSeconds: 6.5, duckPercent: 10, rules: { joins_open: '  Lobby Music ', paused: '' } })).json();
-    expect(r).toMatchObject({ volume: 35, crossfadeSeconds: 6.5, duckPercent: 10, duckReleaseSeconds: 2 });
+    const r = (await call(t, gm, 'PUT', '/api/audio/settings', { volume: 35, crossfadeSeconds: 6.5, sfxVolume: 55, eventsOff: ['game_start', 'game_start', 'reroll'], rules: { joins_open: '  Lobby Music ', paused: '' } })).json();
+    expect(r).toMatchObject({ volume: 35, crossfadeSeconds: 6.5, sfxVolume: 55, eventsOff: ['game_start', 'reroll'] });
     expect(r.rules).toMatchObject({ joins_open: 'lobby music', paused: '', live: 'focus', ended: 'celebration' });
     await upload(t, gm, 'Focus one', 'focus');
-    expect(tv(t).music).toMatchObject({ volume: 0.35, crossfadeMs: 6500, duckLevel: 0.1, duckReleaseMs: 2000 });
+    expect(tv(t).music).toMatchObject({ volume: 0.35, crossfadeMs: 6500, sfxVolume: 0.55, eventsOff: ['game_start', 'reroll'] });
   });
 });
 
@@ -239,7 +398,7 @@ describe('bad stored data can never break the live broadcast', () => {
     expect(() => tv(t)).not.toThrow();
     expect(() => gm$(t)).not.toThrow();
     const m = tv(t).music;
-    for (const n of [m.volume, m.crossfadeMs, m.duckLevel, m.duckReleaseMs]) expect(Number.isFinite(n)).toBe(true);
+    for (const n of [m.volume, m.crossfadeMs, m.sfxVolume]) expect(Number.isFinite(n)).toBe(true);
     expect(m.volume).toBeGreaterThanOrEqual(0);
     expect(m.volume).toBeLessThanOrEqual(1);
     expect(m.tag).toBe('focus');

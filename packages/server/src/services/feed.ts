@@ -1,5 +1,6 @@
 import { j } from '../db';
 import type { Ctx } from '../context';
+import { playFeedSound } from './sfx';
 
 export interface FeedItem {
   id: number;
@@ -18,7 +19,10 @@ export function pushFeed(ctx: Ctx, nightId: number, type: string, message: strin
     .run(nightId, type, message, j.str(data), gmOnly ? 1 : 0, createdAt);
   const item: FeedItem = { id: Number(r.lastInsertRowid), type, message, data, gmOnly, createdAt };
   if (gmOnly) ctx.bus.gm('feed:new', item);
-  else ctx.bus.all('feed:new', item);
+  else {
+    ctx.bus.all('feed:new', item);
+    playFeedSound(ctx, message);
+  }
   return item;
 }
 

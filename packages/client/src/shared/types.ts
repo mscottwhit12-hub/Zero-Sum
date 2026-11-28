@@ -214,18 +214,33 @@ export interface TvMusic {
   tracks: { id: number; name: string; url: string }[];
   repeat: boolean;
   skip: number;
+  /** Up next, before the tag pool. `qv` is the queue version the TV sends back when it takes the head. */
+  queue?: { id: number; name: string; url: string }[];
+  qv?: number;
+  /** The last "Play now" (acted on when `seq` changes). */
+  play?: { id: number; name: string; url: string; seq: number } | null;
+  /** GM pause. */
+  paused?: boolean;
+  /** The last seek (acted on when `seq` changes, only on that track). */
+  seek?: { id: number; t: number; seq: number } | null;
+  /** Bumped by Back. */
+  back?: number;
   volume: number;
   crossfadeMs: number;
-  duckLevel: number;
-  duckReleaseMs: number;
+  /** Event and Soundboard sounds, 0–1. */
+  sfxVolume?: number;
+  /** Event sounds the Master switched off. */
+  eventsOff?: string[];
+  /** Uploaded replacements for event sounds (event id → file). */
+  cueUrls?: Record<string, string>;
 }
 export type RuleKey = 'setup' | 'joins_open' | 'live' | 'final_round' | 'paused' | 'ended';
 export interface AudioSettings {
   volume: number;
   crossfadeSeconds: number;
-  duckPercent: number;
-  duckReleaseSeconds: number;
   rules: Record<RuleKey, string>;
+  sfxVolume: number;
+  eventsOff: string[];
 }
 /** The GM console's view of the music. */
 export interface GmMusic {
@@ -236,6 +251,18 @@ export interface GmMusic {
   tag: string | null;
   matching: number;
   now: { id: number; name: string; tags: string[] } | null;
+  queue?: { id: number; name: string }[];
+  paused?: boolean;
+  /** Where the TV was in the track when this view was built (`age` ms ago); live updates come as `music:pos`. */
+  pos?: MusicPos & { age?: number } | null;
+}
+/** The TV's place in the track: seconds in, length (null = unknown), paused. */
+export interface MusicPos {
+  id: number;
+  t: number;
+  d: number | null;
+  paused: boolean;
+  at?: number;
 }
 export interface Ambient {
   url: string;

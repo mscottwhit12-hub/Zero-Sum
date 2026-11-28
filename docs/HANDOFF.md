@@ -163,6 +163,7 @@ Mirrors the project's Decisions Log. 1–17 come from Phases 0–8; 18–27 were
 26. **Errors are never shown as raw codes.** `copy.errors.<code>` + `errorText()` give every failure a sentence.
 27. **Double taps are harmless:** game start, result submit (same result) and memo answers (same answer) are idempotent.
 28. **Live updates mid-night** (Nov 28): update only with `scripts/update.sh` (backup → build → preflight on a copy of tonight's database → swap → health check → automatic rollback). Downtime never counts as night time (outage pause); screens reload into the new version only when nobody is typing. Details in README › Update.
+29. **Music and sound effects** (Nov 28): the Master can Play a track now (crossfades in), queue tracks (the queue plays after the current track, then Auto takes over), pause, seek and go back, from the Sounds tab or the Dashboard bar. **Music never dips under sound effects**; music and effects have separate volumes. Sound effects are synthesized in code only (no audio files) and happen by themselves on the TV for public events (each can be switched off or replaced by an upload). Phones make sounds for their own events only while the app is open (Profile switch). The GM console is silent except when trying a sound.
 
 ### Rejected (spec §21, do not re-propose)
 - Fork an existing project · multiple apps · raw-score normalization · planned duration as a scoring input · ×100 display scaling · GM pre-creates players.
@@ -187,13 +188,13 @@ Mirrors the project's Decisions Log. 1–17 come from Phases 0–8; 18–27 were
 ## 4. Current state and what's next
 
 ### Now (Nov 28)
-- Everything up to GM-written tips, sub-GM challenge offers and the live-update safety nets (§4x) is built; build history is in **`docs/HISTORY.md`** (§4a–§4x, newest last).
+- Everything up to the music player and sound effects (§4y) is built; build history is in **`docs/HISTORY.md`** (§4a–§4y, newest last).
 - Nov 28 bug-hunt campaign (§12): 6 chaos-fuzz nights, every browser harness, 3 deep nights at 60×, 400 sim nights. Fixed: GM layout on narrow screens (laptop grid overflow, Tonight's games table, nav tab labels, row actions now sticky); the rest were test-harness fixes.
 - Bold items in the Project's QoL list are built and **waiting for the user's check on real devices**.
 - Before editing: `docs/MAP.md` (where things are). After editing: `npm run check` (add `-- --e2e` for the browser set).
 
 ### Immediately next
-1. The user checks the bold QoL items, Challenges, Awards, the sub-GM console and GM-written tips on phones, the GM laptop and the TV.
+1. The user checks the bold QoL items, Challenges, Awards, the sub-GM console, GM-written tips and the music player / sound effects (TV speakers, phones incl. iPhone on silent) on real devices.
 2. Sim at 20 players misses two balance targets (§11): comeback 4.3% (target 5–15%) and trader edge +15.4% (target +5–15%). Handicaps aren't in the sim, so the real comeback rate is higher. The user decides whether to retune.
 3. Waiting on the user: real achievement list, final brand/stock names.
 
@@ -504,7 +505,9 @@ Migrations run in order:
 | `achievements.ts` | `awardAchievements` (after each result, quarter resolution and End) |
 | `rules.ts` | Rulebook CRUD (http/https links only), house-rules seed |
 | `seating.ts` | Tables, positions (0–1 fractions), seat assignment |
-| `sounds.ts` | Uploads (MP3/OGG/WAV/M4A ≤ 8 MB, magic-byte check) to `MEDIA_DIR/sounds`, cues (final_round, intermission, achievement, night_end, collapse), ambient by library `sound_theme`, soundboard |
+| `sounds.ts` | Uploads (MP3/OGG/WAV/M4A/FLAC; music ≤ 1 GB streamed, others ≤ 30 MB; magic-byte check) to `MEDIA_DIR/sounds`; an uploaded "cue" replaces one event sound (theme = event id); soundboard plays (`soundId`, built-in `synth`, `cue` to try an event sound) |
+| `music.ts` | Music: tag pools (Auto rules / Manual tags / Off), Repeat, Skip, **Play now, the up-next queue, pause, seek, back** (stored per night in `meta`), the TV's now-playing + position (`music:now`, `music:pos` → GMs only), audio settings (music volume, crossfade, rules, **sfxVolume, eventsOff**) |
+| `sfx.ts` | Event sounds: public feed entries (engine `FEED_SOUND`), final quarter, pause, End, achievements → `sound:play` to the TV unless switched off; same event at most once per 0.7 s |
 | `minter.ts` | Server-authoritative sync, first-tier tips, leaderboard push (throttled 3 s), TV crawl |
 | `prompts.ts` | Close-trading / end-night prompts with dismiss + re-prompt signatures |
 | `recap.ts` | Finale (podium + recap slides), finale clock, recap unlock, statement data |
@@ -513,7 +516,7 @@ Migrations run in order:
 | `views.ts` | **Role-filtered views: the hidden-mechanics boundary** (§10). Public view has `marketTick`; player `me` has `tips`, `gifts`, `tipShop`; GM `gm` has `indexTerms`, `tips`, `handicap` |
 | `feed.ts` / `audit.ts` | Feed events (public or GM-only) / audit log |
 
-**Auto sound cues:** pause → intermission; End → collapse; finale finished → night_end; achievement → achievement. Missing cue files fall back to synthesized tones on the TV.
+**Event sounds (Nov 28):** the engine's `sfx.ts` lists 32 event sounds (night, games, market, votes/awards, challenges, players/bets, finale), 20 built-in Soundboard sounds and 7 phone sounds. All are synthesized in the browser (`client/src/shared/sfx.ts`, Web Audio; only sounds that work well in code: no airhorn, applause, boos). The TV plays event sounds from public feed entries (never GM-only ones), the final quarter, pause, End and achievements; the finale's 3rd/2nd/drumroll/1st/slides are timed on the TV (`finaleCues`). The Master can untick any event sound or upload a file to replace it. **Music never dips under sound effects** (Tate): separate volumes (`volume`, `sfxVolume`). Phones play their own events (trade, message, tip, gift, challenge, challenge won, ringing call) only while the app is on screen; Profile has a Sound switch (default on). The GM console is silent except "Try sounds on this device".
 
 ### REST API (summary)
 - **Public:** `GET /api/health`, `GET /api/setup/status`, `GET /api/night` (GM view if GM cookie), `GET /api/rules`, `GET/POST /api/join`, `POST /api/join/rejoin`, `GET /api/join/status`, `/uploads/avatars/:file`, `/media/sounds/:file`.
@@ -585,7 +588,7 @@ Entries: `index.html` (landing), `play.html`, `gm.html`, `display.html`. Aliases
 
 **TV (`tv/`)**
 - Terminal boot lines, headline bar, standings, now playing (crowns + progress), rotating panel every 15 s (up next / market board / seating / top minters), bottom ticker crawl.
-- Sequential lower-thirds (espionage, achievements, dethronings, poll opening, trading closed), "polls are open" strip, intermission overlay, ambient loop, synthesized cue tones (`tones.ts`).
+- Sequential lower-thirds (espionage, achievements, dethronings, poll opening, trading closed), "polls are open" strip, intermission overlay, music player (`tv/music.ts`: pool shuffle, queue, Play now, pause/seek/back, keeps its place across a reload), synthesized sound effects (`shared/sfx.ts`).
 - Reloads itself on a new or archived night.
 - **`Finale.svelte`:** SPECIAL REPORT → prices crash to zero → collapse line → podium 3rd→2nd→1st → recap slides → "statements on your phones". It's driven by the server's `recapUntil`, with clock skew corrected from `serverTime`.
 - "Enable audio" must be clicked once.
@@ -786,7 +789,7 @@ Measured on the 2-core sandbox against the deep test night's DB (10 players, 1,2
 | PDF layout | Plain |
 | Tiebreaks | Average of spanned places (`tieRule`) |
 | Espionage custom reward | Free text; the GM grants it by hand |
-| Sounds | None bundled; cues use synthesized tones; the user uploads local files |
+| Sounds | No audio files bundled; every effect is synthesized in code (Nov 28, Tate: "b for now only"); music is uploaded or imported as a pack |
 | Sub GM scope | All field actions incl. sending tips; setup, settings and handicaps are Master only |
 | Test pack defaults | Catan 1.5 h (midpoint of 60–120 min), Risk 4 h (inside 1–8 h; no published 6-player figure) |
 

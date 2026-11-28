@@ -1,3 +1,4 @@
+import { playEvent } from './services/sfx';
 import { awardsStep } from './services/awards';
 import { quarterAt } from '@gn/engine';
 import { handicapStep } from './services/handicap';
@@ -40,6 +41,7 @@ export function tickOnce(ctx: Ctx): boolean {
   if (q !== n.current_quarter) {
     ctx.db.prepare('UPDATE night SET current_quarter = ? WHERE id = ?').run(q, n.id);
     ctx.bus.all('night:update', { currentQuarter: q });
+    if (q != null && q === st.quarters[st.quarters.length - 1]?.n && st.quarters.length > 1) playEvent(ctx, 'final_round');
     ctx.bus.refresh(n.id);
   }
   voteStep(ctx, n);

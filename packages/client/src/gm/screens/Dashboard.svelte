@@ -10,6 +10,7 @@
   import { gameClock, gameTag } from '@shared/gameTime';
   import ScoreEntry from './ScoreEntry.svelte';
   import NightTimeline from './NightTimeline.svelte';
+  import NowPlaying from '../NowPlaying.svelte';
 
   let { gs, whoami, onresult }: { gs: GmState | null; whoami: WhoAmI; onresult: (g: GameInfo) => void } = $props();
   const master = $derived(whoami.role === 'master');
@@ -158,6 +159,12 @@
       {/if}
     </div>
   </section>
+
+  {#if master && (gs?.gm?.sounds ?? []).some((x) => x.kind === 'ambient')}
+    <section class="panel nowbar">
+      <NowPlaying {gs} {master} compact />
+    </section>
+  {/if}
 
   {#if master && gs?.gm?.prompts.closeTradingAt != null && now >= gs.gm.prompts.closeTradingAt}
     <section class="panel prompt">

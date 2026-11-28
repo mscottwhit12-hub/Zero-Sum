@@ -87,6 +87,12 @@ phone app (360/430) and the TV (1280/1920): no sideways scroll, nothing past the
 or bottom-bar tab text, floor-plan audit. Screenshots in `.out/out/sweep/shots`. `ACCEPTED` in the script lists the one
 by-design exception (the Market price-offset input on a phone needs a sideways swipe of the table).
 
+## Music and sound effects (`features/music.mjs`)
+Real audio in Chromium (generated WAV tracks; the page's `Audio` and `AudioContext` are wrapped to see what plays): Play
+now, seek, pause/play, the queue (add, reorder, Skip takes the head, it empties), Back (previous / restart), the
+Dashboard bar, a Soundboard sound on top of the music without the music's volume moving, an event sound switched off
+and on, separate volumes, "Try on this device", a TV reload carrying on mid-track, a phone trade sound and its switch.
+
 ## Last runs
 - Nov 1 (TV theme v7): `seating/run.mjs` 21/21, `seating/seats.mjs` 13/13, `features/run.mjs` 22/22, all with 0 console and server errors. Client svelte-check 0 errors (3 known warnings); `npm test --workspaces` 438 + 136 + 128 + 4.
 - Nov 1 (Uno, Parcheesi, Sorry!, Yahtzee): `boards/no2.mjs` 17/17; `boards/clue.mjs` 10/10 and `boards/scrabble.mjs` 8/8 still green. svelte-check 0 errors (3 known warnings); `npm test --workspaces` 641 + 136 + 128 + 4.
@@ -106,3 +112,4 @@ by-design exception (the Market price-offset input on a phone needs a sideways s
 - Nov 27 (challenges + awards; `npm run check -- --e2e all`): 32 harnesses incl. new `challenges` 26/26 and `awards` 20/20, 0 real bugs, 0 page errors, 0 server errors; 6 known false positives. Tests: client 831, engine 145, server 198, sim 4.
 - Nov 28 (sub-GM console): `npm run check -- --e2e all`: 37 harnesses, 0 real bugs (known false positives only), `subgm/run.mjs` 18/18; r06 check updated for the Desk redirect. Tests: client 831, engine 145, server 199, sim 4.
 - Nov 28 (bug-hunt campaign, GM-written tips + safety nets): `fuzz/run.mjs` seeds 11–16, ≈168k calls, 12 restarts, 0 5xx, 0 bugs; every harness twice (`sweep` 129/129 after the GM narrow-screen fixes, r10 13/13); 3 deep nights at 60×, 0 leaks, 0 server errors; sim 400 runs (12p 9/9, 20p 7/9). Harness fixes: r10 wallet race, deep-night scanner + overlay handling, features upload bar, timeline drag tick measurement. Tests: client 831, engine 142, server 203, sim 4.
+- Nov 28 (music player + sound effects): new `features/music.mjs` 36/36 (real audio); `sounds` 7/7, `sweep` 129/129, `features` 22/22, `update` 29/29, `fuzz` (18.7k calls, 2 restarts, 0 5xx), r10 13/13, `subgm` 23/23, `challenges` 26/26, `awards` 20/20, `tables` 31/31. Tests: client 848, engine 142, server 213, sim 4.

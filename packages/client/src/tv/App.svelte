@@ -15,7 +15,7 @@
   import { gameClockShort } from '@shared/gameTime';
   import Sparkline from '@shared/Sparkline.svelte';
   import type { FeedItem, TvState } from '@shared/types';
-  import { cueTone } from './tones';
+  import { playSfx } from '@shared/sfx';
   import { MusicPlayer } from './music';
   import Finale from './Finale.svelte';
   import './tv.css';
@@ -50,8 +50,21 @@
   // ---- audio (browsers need one click first)
   let audioOn = $state(false);
   let actx: AudioContext | null = null;
-  // Music (tag pools, shuffle, crossfade, ducking) lives in ./music.ts; it reports each track it starts so the GM console can show it.
-  const music = new MusicPlayer((trackId) => live.socket.emit('music:now', { trackId }));
+  // Music (tag pools, the GM's queue, Play now, pause, seek, back, crossfade) lives in ./music.ts. It reports each track it
+  // starts (and where it is in it) so the GM console can show a seek bar, and remembers its place across a reload.
+  const MUSIC_KEY = 'gn_tv_music';
+  const music = new MusicPlayer(
+    (trackId, from, qv) => live.socket.emit('music:now', { trackId, from, qv }),
+    undefined,
+    undefined,
+    {
+      pos: (p) => live.socket.emit('music:pos', p),
+      persist: {
+        load: () => JSON.parse(localStorage.getItem(MUSIC_KEY) ?? 'null'),
+        save: (v) => localStorage.setItem(MUSIC_KEY, JSON.stringify(v)),
+      },
+    },
+  );
   function enableAudio() {
     actx = actx ?? new AudioContext();
     void actx.resume?.().catch(() => {});
@@ -77,16 +90,22 @@
   } catch {
     /* no sound memory: the usual Enable audio button */
   }
-  function playSound(d: { cue?: string; url?: string | null }) {
+  // Sound effects play at their own volume, on top of the music (the music never dips: Tate, Nov 28).
+  const sfxVolume = () => s?.tv?.music?.sfxVolume ?? 0.8;
+  function playSound(d: { cue?: string; url?: string | null; synth?: string }) {
     if (!audioOn) return;
     if (d.url) {
       const a = new Audio(d.url);
-      const endDuck = music.duckWhile(a);
-      void a.play().catch(endDuck); // a sound that never starts must not leave the music ducked
-    } else if (d.cue && actx) {
-      music.duckFor(2500);
-      cueTone(actx, d.cue);
-    }
+      a.volume = Math.max(0, Math.min(1, sfxVolume()));
+      void a.play().catch(() => {});
+    } else if (d.synth) playSfx(actx, d.synth, sfxVolume());
+    else if (d.cue) playSfx(actx, d.cue, sfxVolume());
+  }
+  /** Event sounds the TV starts itself (the finale's): skipped when switched off, an uploaded file when there is one. */
+  function playEvent(id: string) {
+    const m = s?.tv?.music;
+    if (m?.eventsOff?.includes(id)) return;
+    playSound({ cue: id, url: m?.cueUrls?.[id] ?? null });
   }
 
   let s = $state<TvState | null>(null);
@@ -112,7 +131,7 @@
       const x = d as { kind: string; ticker: string; minted: number };
       if (x.kind === 'minter') addCrawl(t('tv.minter_crawl', { ticker: x.ticker, minted: x.minted.toLocaleString() }));
     },
-    'sound:play': (d) => playSound(d as { cue?: string; url?: string | null }),
+    'sound:play': (d) => playSound(d as { cue?: string; url?: string | null; synth?: string }),
     'finale:replay': () => ((replayFrom = Date.now() + skew), (ctl = null)),
     'finale:ctl': (d) => (ctl = d as { start: number; pausedEl: number | null }),
     // A night was archived or a new one created: start fresh.
@@ -225,7 +244,7 @@
   ]);
   const headline = $derived(s?.feed?.[0] ? feedText(s.feed[0], s.players, { tv: true }) : '');
 
-  // Music: the server picks the tag pool; the player shuffles, crossfades and ducks. Silent until "Enable audio".
+  // Music: the server picks the tag pool and the GM's commands; the player shuffles and crossfades. Silent until "Enable audio".
   $effect(() => music.update(s?.tv?.music ?? null));
   $effect(() => () => music.destroy());
 </script>
@@ -392,7 +411,7 @@
   {/if}
 
   {#if s?.night?.status === 'ended' && s.finale}
-    <Finale {s} now={serverNow} {replayFrom} ctl={ctl ?? (replayFrom == null ? (s.night?.finaleCtl ?? null) : null)} />
+    <Finale {s} now={serverNow} {replayFrom} ctl={ctl ?? (replayFrom == null ? (s.night?.finaleCtl ?? null) : null)} oncue={playEvent} />
   {/if}
 
   {#if banner}

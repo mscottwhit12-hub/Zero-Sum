@@ -50,8 +50,6 @@ const cfg = (o: Partial<MusicCfg> = {}): MusicCfg => ({
   skip: 0,
   volume: 0.6,
   crossfadeMs: 4000,
-  duckLevel: 0.25,
-  duckReleaseMs: 2000,
   ...o,
 });
 
@@ -181,28 +179,6 @@ describe('MusicPlayer', () => {
     expect(s.plays()).toBeGreaterThanOrEqual(3);
   });
 
-  it('ducks under a stinger to the set level, then comes back over the release time', () => {
-    const s = setup(300);
-    s.p.enable();
-    s.p.update(cfg());
-    s.run(10);
-    const full = s.els[0]!.volume;
-    const stinger = fakeAudio(5);
-    s.p.duckWhile(stinger);
-    s.run(1);
-    expect(s.els[0]!.volume).toBeLessThanOrEqual(full * 0.26);
-    stinger.fire('ended');
-    s.run(1);
-    expect(s.els[0]!.volume).toBeLessThan(full * 0.8); // still on its way back
-    s.run(2);
-    expect(s.els[0]!.volume).toBeCloseTo(full, 2);
-    s.p.duckFor(1500);
-    s.run(1);
-    expect(s.els[0]!.volume).toBeLessThan(full * 0.5);
-    s.run(6);
-    expect(s.els[0]!.volume).toBeCloseTo(full, 2);
-  });
-
   it('a new pool crossfades in; a null config fades the music out and reports it stopped', () => {
     const s = setup(300);
     s.p.enable();
@@ -229,7 +205,7 @@ describe('MusicPlayer', () => {
   it('a malformed payload cannot throw or set an invalid volume', () => {
     const s = setup(300);
     s.p.enable();
-    const bad = { ...cfg(), volume: NaN, crossfadeMs: -5, duckLevel: 7, tracks: [...cfg().tracks, { id: 'x', url: 5 }, null] } as unknown as MusicCfg;
+    const bad = { ...cfg(), volume: NaN, crossfadeMs: -5, sfxVolume: 7, tracks: [...cfg().tracks, { id: 'x', url: 5 }, null] } as unknown as MusicCfg;
     expect(() => s.p.update(bad)).not.toThrow();
     s.run(5);
     for (const e of s.els) expect(e.volume >= 0 && e.volume <= 1).toBe(true);
@@ -289,5 +265,173 @@ describe('MusicPlayer', () => {
     // ...but a Skip tries again.
     s.p.update(cfg({ skip: 1 }));
     expect(s.plays()).toBe(plays + 1);
+  });
+});
+
+describe('GM controls (queue, Play now, pause, seek, back)', () => {
+  type R = { id: number | null; from?: string; qv?: number };
+  function setup2(duration = 60, persist?: { load(): { id: number; t: number; at: number } | null; save(v: unknown): void }) {
+    const els: ReturnType<typeof fakeAudio>[] = [];
+    const reports: R[] = [];
+    const pos: { id: number; t: number; paused: boolean }[] = [];
+    const p = new MusicPlayer(
+      (id, from, qv) => reports.push({ id, from, qv }),
+      () => {
+        const e = fakeAudio(duration);
+        els.push(e);
+        return e as unknown as AudioLike;
+      },
+      () => 0.5,
+      { pos: (x) => pos.push(x), persist: persist as never },
+    );
+    const run = (sec: number) => {
+      for (let i = 0; i < sec * 10; i++) {
+        p.tick(100);
+        for (const e of els) if (!e.paused) e.currentTime += 0.1;
+      }
+    };
+    const playing = () => els.find((e) => !e.paused && e.volume > 0) ?? els.find((e) => !e.paused);
+    return { p, els, reports, pos, run, playing };
+  }
+  const q = (...ids: number[]) => ids.map((id) => ({ id, name: `q${id}`, url: `/q${id}` }));
+
+  it('the queue plays before the tag pool, in order, and each head is reported with its queue version', () => {
+    const s = setup2(10);
+    s.p.enable();
+    s.p.update(cfg({ queue: q(7, 8), qv: 3 }));
+    expect(s.reports.at(-1)).toEqual({ id: 7, from: 'queue', qv: 3 });
+    // The server drops the head and bumps the version.
+    s.p.update(cfg({ queue: q(8), qv: 4 }));
+    s.run(10);
+    expect(s.reports.at(-1)).toEqual({ id: 8, from: 'queue', qv: 4 });
+    s.p.update(cfg({ queue: [], qv: 5 }));
+    s.run(10);
+    expect(s.reports.at(-1)!.from).toBe('pool');
+  });
+
+  it('a head already taken is not played twice while the server catches up', () => {
+    const s = setup2(10);
+    s.p.enable();
+    s.p.update(cfg({ queue: q(7, 8), qv: 3 }));
+    s.run(10); // 7 ends before the server's update arrives
+    expect(s.reports.at(-1)).toEqual({ id: 8, from: 'queue', qv: 3 });
+  });
+
+  it('a track added to the queue waits for the current one to finish', () => {
+    const s = setup2(30);
+    s.p.enable();
+    s.p.update(cfg());
+    const first = s.reports.at(-1)!.id;
+    s.p.update(cfg({ queue: q(9), qv: 1 }));
+    expect(s.reports.at(-1)!.id).toBe(first);
+    s.run(30);
+    expect(s.reports.some((r) => r.id === 9 && r.from === 'queue')).toBe(true);
+  });
+
+  it('Play now crossfades in at once; a new pool does not cut it off', () => {
+    const s = setup2(120);
+    s.p.enable();
+    s.p.update(cfg());
+    s.p.update(cfg({ play: { id: 42, name: 'x', url: '/x', seq: 1 } }));
+    expect(s.reports.at(-1)).toMatchObject({ id: 42, from: 'play' });
+    s.p.update(cfg({ key: 'rule|intermission', play: { id: 42, name: 'x', url: '/x', seq: 1 }, tracks: [{ id: 5, name: 'i', url: '/i' }] }));
+    expect(s.reports.at(-1)!.id).toBe(42);
+    s.run(120);
+    expect(s.reports.at(-1)).toMatchObject({ id: 5, from: 'pool' });
+  });
+
+  it('commands from before the screen loaded are not replayed', () => {
+    const s = setup2(120);
+    s.p.update(cfg({ play: { id: 42, name: 'x', url: '/x', seq: 9 }, seek: { id: 1, t: 50, seq: 10 }, back: 4 }));
+    s.p.enable();
+    expect(s.reports.at(-1)!.from).toBe('pool');
+    expect(s.playing()!.currentTime).toBe(0);
+  });
+
+  it('Play now sent while audio was still locked plays once audio is enabled', () => {
+    const s = setup2(120);
+    s.p.update(cfg());
+    s.p.update(cfg({ play: { id: 42, name: 'x', url: '/x', seq: 1 } }));
+    s.p.enable();
+    expect(s.reports.at(-1)).toMatchObject({ id: 42, from: 'play' });
+  });
+
+  it('pause stops the track where it is and play carries on from there', () => {
+    const s = setup2(120);
+    s.p.enable();
+    s.p.update(cfg());
+    s.run(10);
+    const el = s.playing()!;
+    const at = el.currentTime;
+    s.p.update(cfg({ paused: true }));
+    s.run(5);
+    expect(el.paused).toBe(true);
+    expect(el.currentTime).toBeCloseTo(at, 5);
+    expect(s.pos.at(-1)!.paused).toBe(true);
+    s.p.update(cfg({ paused: false }));
+    expect(el.paused).toBe(false);
+  });
+
+  it('seek jumps within the playing track only', () => {
+    const s = setup2(300);
+    s.p.enable();
+    s.p.update(cfg());
+    const id = s.reports.at(-1)!.id!;
+    s.p.update(cfg({ seek: { id, t: 120, seq: 1 } }));
+    expect(s.playing()!.currentTime).toBe(120);
+    expect(s.pos.at(-1)).toMatchObject({ id, t: 120 });
+    s.p.update(cfg({ seek: { id: 999, t: 10, seq: 2 } }));
+    expect(s.playing()!.currentTime).toBe(120);
+    s.p.update(cfg({ seek: { id, t: 9999, seq: 3 } }));
+    expect(s.playing()!.currentTime).toBeLessThan(300);
+  });
+
+  it('Back restarts the track; near its start it goes to the previous one', () => {
+    const s = setup2(300);
+    s.p.enable();
+    s.p.update(cfg());
+    const first = s.reports.at(-1)!.id;
+    s.p.update(cfg({ skip: 1 }));
+    const second = s.reports.at(-1)!.id;
+    expect(second).not.toBe(first);
+    s.run(10);
+    s.p.update(cfg({ skip: 1, back: 1 }));
+    expect(s.reports.at(-1)!.id).toBe(second);
+    expect(s.playing()!.currentTime).toBe(0);
+    s.run(1);
+    s.p.update(cfg({ skip: 1, back: 2 }));
+    expect(s.reports.at(-1)!.id).toBe(first);
+  });
+
+  it('Off stops even a track the GM chose', () => {
+    const s = setup2(120);
+    s.p.enable();
+    s.p.update(cfg({ play: { id: 42, name: 'x', url: '/x', seq: 1 } }));
+    s.p.update(cfg({ key: 'off|', source: 'off', tracks: [], play: null }));
+    expect(s.reports.at(-1)!.id).toBeNull();
+  });
+
+  it('after a reload it picks up the same track where it was', () => {
+    let saved: { id: number; t: number; at: number } | null = null;
+    const store = { load: () => saved, save: (v: unknown) => (saved = v as typeof saved) };
+    const a = setup2(300, store);
+    a.p.enable();
+    a.p.update(cfg());
+    const id = a.reports.at(-1)!.id!;
+    a.run(42);
+    a.p.destroy();
+    const b = setup2(300, store);
+    b.p.update(cfg());
+    b.p.enable();
+    expect(b.reports.at(-1)!.id).toBe(id);
+    expect(b.playing()!.currentTime).toBeGreaterThan(38);
+  });
+
+  it('a saved place that is too old is ignored', () => {
+    const store = { load: () => ({ id: 3, t: 100, at: Date.now() - 3_600_000 }), save: () => {} };
+    const s = setup2(300, store);
+    s.p.update(cfg());
+    s.p.enable();
+    expect(s.playing()!.currentTime).toBe(0);
   });
 });

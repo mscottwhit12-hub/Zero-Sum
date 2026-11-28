@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { armPhoneSound, phoneSound } from './sound';
   import { onDestroy, onMount } from 'svelte';
   import { copy, t } from '@shared/copy';
   import { gold } from '@shared/format';
@@ -322,7 +323,11 @@
   $effect(() => {
     if (!ringing && !awardsRinging) return;
     navigator.vibrate?.([400, 200, 400, 200, 400]);
-    const h = setInterval(() => navigator.vibrate?.([400, 200, 400]), 3000);
+    phoneSound('phone_ring');
+    const h = setInterval(() => {
+      navigator.vibrate?.([400, 200, 400]);
+      phoneSound('phone_ring');
+    }, 3000);
     return () => clearInterval(h);
   });
   $effect(() => {
@@ -348,6 +353,29 @@
   });
   const awardsBadge = $derived(awardsOpen && awardsLeft > 0 ? 1 : 0);
   const badges = $derived<Record<string, number>>({ messages: unreadMessages + chatUnread, challenges: challengeBadge, feed: unseenFeed, vote: voteBadge, awards: awardsBadge });
+  // Phone sounds for the player's own news (only while the app is on screen; Profile has the switch).
+  armPhoneSound();
+  let prevCounts: Record<'msg' | 'tip' | 'gift' | 'ch' | 'won', number> | null = null;
+  $effect(() => {
+    const me = s?.me;
+    if (!me) return;
+    const c = {
+      msg: me.messages.filter((m) => !m.read).length + (me.chatUnread ?? 0),
+      tip: me.tips?.filter((x) => !x.read).length ?? 0,
+      gift: me.gifts?.filter((x) => !x.read).length ?? 0,
+      ch: me.challenges?.filter((x) => x.status === 'sent').length ?? 0,
+      won: me.challenges?.filter((x) => x.status === 'succeeded').length ?? 0,
+    };
+    const p = prevCounts;
+    prevCounts = c;
+    if (!p) return;
+    // One sound per update, the best news first (a won challenge often brings a tip or gold with it).
+    if (c.won > p.won) phoneSound('phone_reward');
+    else if (c.gift > p.gift) phoneSound('phone_gift');
+    else if (c.tip > p.tip) phoneSound('phone_tip');
+    else if (c.ch > p.ch) phoneSound('phone_challenge');
+    else if (c.msg > p.msg) phoneSound('phone_message');
+  });
   let lastTotal = -1;
   $effect(() => {
     const total = unreadMessages + chatUnread + challengeBadge + unseenFeed + voteBadge + awardsBadge;

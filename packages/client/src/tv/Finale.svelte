@@ -6,10 +6,10 @@
    */
   import { t } from '@shared/copy';
   import { goldTv } from '@shared/format';
-  import { finalePhase, slideBody as sbody, slideTitle } from '@shared/recapText';
+  import { finaleCues, finalePhase, slideBody as sbody, slideTitle } from '@shared/recapText';
   import type { RecapSlide, TvState } from '@shared/types';
 
-  let { s, now, replayFrom, ctl = null }: { s: TvState; now: number; replayFrom: number | null; ctl?: { start: number; pausedEl: number | null } | null } = $props();
+  let { s, now, replayFrom, ctl = null, oncue }: { s: TvState; now: number; replayFrom: number | null; ctl?: { start: number; pausedEl: number | null } | null; oncue?: (id: string) => void } = $props();
   const f = $derived(s.finale!);
   const total = $derived(finalePhase(f, 0).total);
   // Server clock → local clock offset (serverTime was "now" when the state was sent).
@@ -20,6 +20,15 @@
   const phase = $derived(at.phase);
   const revealed = $derived(at.revealed);
   const slide = $derived<RecapSlide | null>(at.slide);
+  // Sounds as the finale moves on: 3rd and 2nd, the drumroll, 1st, each slide (none on a GM jump or while paused).
+  let lastEl = -1;
+  $effect(() => {
+    const e = el;
+    const prev = lastEl;
+    lastEl = e;
+    if (prev < 0 || !oncue) return;
+    for (const id of finaleCues(f, prev, e)) oncue(id);
+  });
   // Collapse: prices fall to zero over the first ~70% of the collapse segment.
   const crash = $derived(Math.max(0, 1 - el / (f.timing.collapseSeconds * 0.7)));
 

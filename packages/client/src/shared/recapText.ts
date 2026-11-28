@@ -41,3 +41,22 @@ export function finalePhase(f: { podium: unknown[]; slides: RecapSlide[]; timing
   const index = phase === 'recap' ? Math.floor((el - slidesAt) / f.timing.recapSlideSeconds) : -1;
   return { total, phase, revealed, index, slide: index >= 0 ? (f.slides[index] ?? null) : null };
 }
+
+/** Seconds before 1st place is revealed that the finale drumroll starts. */
+export const FINALE_DRUMROLL_S = 2.5;
+/**
+ * The finale's sounds crossed when its clock moves from `prev` to `el` (seconds): 3rd and 2nd revealed, the drumroll,
+ * 1st revealed, each slide. Only small forward steps count: a GM jump (step back/forward) or a pause plays nothing.
+ */
+export function finaleCues(f: { slides: unknown[]; timing: { collapseSeconds: number; podiumStepSeconds: number; recapSlideSeconds: number } }, prev: number, el: number): string[] {
+  if (!(el > prev) || el - prev > 1.5) return [];
+  const { collapseSeconds: c, podiumStepSeconds: p, recapSlideSeconds: r } = f.timing;
+  const marks: [number, string][] = [
+    [c, 'finale_place'],
+    [c + p, 'finale_place'],
+    [Math.max(c + p + 0.5, c + 2 * p - FINALE_DRUMROLL_S), 'finale_drumroll'],
+    [c + 2 * p, 'finale_reveal'],
+    ...f.slides.map((_, i): [number, string] => [c + 3 * p + i * r, 'finale_slide']),
+  ];
+  return marks.filter(([at]) => at > prev && at <= el).map(([, id]) => id);
+}

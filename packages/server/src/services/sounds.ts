@@ -12,9 +12,12 @@ import { bad, notFound, type Ctx } from '../context';
 import { audit } from './audit';
 import { masterOnly, type GmAuth } from './gm';
 import { currentNight } from './state';
+import { EVENT_SOUND_IDS } from '@gn/engine';
+import { playBoardSound, playEvent } from './sfx';
 
-export const CUES = ['final_round', 'intermission', 'achievement', 'night_end', 'collapse'] as const;
-export type Cue = (typeof CUES)[number];
+/** Event sounds a GM can replace with an uploaded file (kind 'cue', theme = the id); the TV synthesizes the rest. */
+export const CUES: readonly string[] = EVENT_SOUND_IDS;
+export type Cue = string;
 export type SoundKind = 'ambient' | 'cue' | 'soundboard';
 
 /** Upload cap (uncompressed WAV and FLAC are big). The route's body limit allows for base64 (+37%). */
@@ -310,17 +313,22 @@ export function soundFileMime(ctx: Ctx, file: string): string | null {
   return r ? (r.mime ?? 'application/octet-stream') : null;
 }
 
-/** Play a cue on the TV: the newest uploaded file for that cue, else the TV's synthesized placeholder. */
+/** Play an event sound on the TV (unless the Master switched it off): the newest uploaded file for it, else the TV's synthesized sound. */
 export function playCue(ctx: Ctx, cue: Cue) {
-  const r = ctx.db.prepare("SELECT * FROM sound WHERE kind = 'cue' AND theme = ? ORDER BY id DESC LIMIT 1").get(cue) as Row | undefined;
-  ctx.bus.tv('sound:play', { cue, url: r ? toInfo(r).url : null });
+  playEvent(ctx, cue);
 }
 
-/** GM soundboard (any GM): a stored sound, a cue, or stop/resume ambient. */
-export function playSound(ctx: Ctx, actor: GmAuth, input: { soundId?: unknown; cue?: unknown; ambient?: unknown }) {
+/** GM soundboard (any GM): a stored sound, a built-in sound, an event sound (to try it), or stop/resume ambient. */
+export function playSound(ctx: Ctx, actor: GmAuth, input: { soundId?: unknown; cue?: unknown; synth?: unknown; ambient?: unknown }) {
+  if (input.synth != null) {
+    playBoardSound(ctx, input.synth);
+    return { ok: true };
+  }
   if (input.cue != null) {
     if (!CUES.includes(input.cue as Cue)) throw bad('bad_cue');
-    playCue(ctx, input.cue as Cue);
+    // A GM trying a sound on the TV hears it even if it is switched off for the night's events.
+    const r = ctx.db.prepare("SELECT * FROM sound WHERE kind = 'cue' AND theme = ? ORDER BY id DESC LIMIT 1").get(input.cue) as Row | undefined;
+    ctx.bus.tv('sound:play', { cue: input.cue, url: r ? toInfo(r).url : null });
     return { ok: true };
   }
   if (input.ambient === 'off' || input.ambient === 'on') {

@@ -2,7 +2,7 @@ import type { Server as HttpServer } from 'node:http';
 import { Server, type Socket } from 'socket.io';
 import type { Bus, Ctx } from '../context';
 import { authFromToken, type GmAuth } from '../services/gm';
-import { setNowPlaying } from '../services/music';
+import { setNowPlaying, setMusicPos } from '../services/music';
 import { playerFromDevice } from '../services/players';
 import { computeNightState, currentNight, getNight, nightMs, type NightState } from '../services/state';
 import { priceHistoryPoints } from '../services/market';
@@ -65,12 +65,20 @@ export function attachSockets(ctx: Ctx, server: HttpServer): { io: Server; bus: 
       // that reported goes away, "now playing" is cleared (a reload keeps the new connection's own report).
       let reported = false;
       // Never let this throw: an uncaught error in a socket handler would take the server down.
-      socket.on('music:now', (d: { trackId?: unknown } | null) => {
+      socket.on('music:now', (d: { trackId?: unknown; from?: unknown; qv?: unknown } | null) => {
         reported = true;
         try {
-          setNowPlaying(ctx, d?.trackId);
+          setNowPlaying(ctx, d?.trackId, d?.from, d?.qv);
         } catch {
           /* now-playing is only a display hint */
+        }
+      });
+      // Where the TV is in the track (for the GM's seek bar); relayed to GM consoles only.
+      socket.on('music:pos', (d: unknown) => {
+        try {
+          setMusicPos(ctx, d);
+        } catch {
+          /* display only */
         }
       });
       socket.on('disconnect', () => {
