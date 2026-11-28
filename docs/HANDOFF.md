@@ -89,8 +89,9 @@ These are standing preferences. Violating them has caused friction before.
 **Phase gates**
 - Stop at the end of each phase with a ≤10-line report (what works, what's stubbed, deviations) and the next step. Continue only on "go".
 
-**Push only when told**
-- "Fix 1–6, do not push" means commit locally at most.
+**Pushing: always auto-push (Tate, Nov 28)**
+- Finished work that passes `npm run check` and the relevant browser harnesses is pushed to `main` without asking.
+- An explicit "do not push" for a job still wins: commit locally at most.
 - The session's stop hook nags about unpushed commits; the user's instruction wins.
 
 **Visuals**
