@@ -15,6 +15,17 @@
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color-scheme: light;
 }
+/* Never zoom on touch screens (Tate, Nov 28): no double-tap zoom anywhere. Any element that sets its own touch-action
+   (drag areas, the swipe pager, photo crop) keeps it: a class always outranks this. See shared/noZoom.ts. */
+*,
+*::before,
+*::after {
+  touch-action: manipulation;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --bg: #161514;
